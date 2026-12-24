@@ -32,7 +32,7 @@ Depois:
 ```
 
 ```
-/speckit.plan TypeScript e Node. Recebe os eventos por HTTP em 127.0.0.1.
+/speckit.plan Python. Recebe os eventos por HTTP em 127.0.0.1.
 Estado em memória. Poucas dependências. Testes automatizados usando exemplos
 de eventos sem código nem segredos.
 ```

@@ -4,7 +4,7 @@ Cidade em pixel art que mostra o estado dos agentes de cada projeto.
 
 ## Stack
 
-Proposta, a confirmar no plan: TypeScript, Python no servidor e PixiJS na tela.
+Python no servidor. Na tela, TypeScript e PixiJS (proposta, a confirmar no plan).
 
 ## Comandos
 

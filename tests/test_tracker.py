@@ -1,8 +1,9 @@
 from dataclasses import fields
 
 import pytest
-from cidadolandia.tracker import ProjectState, Session, SessionState, Tracker
 from conftest import load_event
+
+from cidadolandia.tracker import ProjectState, Session, SessionState, Tracker
 
 
 @pytest.fixture
@@ -79,6 +80,17 @@ def test_stop_makes_the_session_stopped(tracker):
 
     assert tracker.sessions["s1"].state == SessionState.STOPPED
     assert tracker.project_states()["api"] == ProjectState.STOPPED
+
+
+def test_session_start_of_an_existing_session_keeps_its_state_and_refreshes_the_time(
+    tracker, clock
+):
+    send(tracker, "user_prompt_submit")
+    clock.advance(10)
+    send(tracker, "session_start")
+
+    assert tracker.sessions["s1"].state == SessionState.WORKING
+    assert tracker.sessions["s1"].last_event_at == 1010.0
 
 
 def test_session_end_removes_the_session(tracker):

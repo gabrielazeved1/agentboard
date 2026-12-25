@@ -124,10 +124,10 @@ consultada em 2026-12-25.
 | `uvicorn` (sem extras) | execução | você pediu | aprovada |
 | `pytest` | desenvolvimento | você pediu | aprovada |
 | `ruff` | desenvolvimento | você pediu | aprovada |
-| `httpx` | desenvolvimento | o `TestClient` do FastAPI não funciona sem ele | aprovada |
+| `httpx2` | desenvolvimento | o `TestClient` do FastAPI não funciona sem ele, e o Starlette considera o `httpx` obsoleto nele | aprovada |
 | `setuptools` | só de build | backend de build do `pyproject.toml`, baixado pelo `pip` e que não entra na execução | aprovada |
 
-- **Por que o `httpx`**: sem ele, os testes do endpoint teriam de subir um Uvicorn de verdade e usar
+- **Por que o `httpx2`** (aprovado no lugar do `httpx`, que o Starlette marca como obsoleto no `TestClient`): sem ele, os testes do endpoint teriam de subir um Uvicorn de verdade e usar
   `urllib`, o que é mais lento e dá mais código. O `Pydantic` e o `Starlette` já vêm com o FastAPI.
 - **Ambiente**: `venv` e `pip` com `pyproject.toml`. Não adiciono gerenciador de pacotes.
 

@@ -133,8 +133,8 @@ Esta história já é atendida pela estrutura do US1: `find_project` devolve `No
 
 - [X] T029 [P] Escrever `tests/test_privacy.py` (SC-007, princípio IV): enviar todos os exemplos de `tests/fixtures/events/` (cada um com `cwd` de projeto cadastrado, e uma rodada com `cwd` não cadastrado) e provar que o marcador `MARCADOR-NAO-GRAVAR` não aparece nas respostas, em `caplog`, em `capsys` (saída e erro), nem em `repr` do `Tracker` e dos objetos `Session`.
 - [X] T030 [P] Atualizar `CLAUDE.md`: na seção "Comandos", preencher instalar (`python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`), rodar (`.venv/bin/python -m cidadolandia --config cidadolandia.toml`), testar (`.venv/bin/pytest`) e lint (`.venv/bin/ruff check . && .venv/bin/ruff format --check .`); na seção "Stack", confirmar Python com FastAPI e Uvicorn no servidor e manter TypeScript e PixiJS como proposta para a tela, que é outra feature.
-- [ ] T031 Rodar `.venv/bin/ruff format .`, `.venv/bin/ruff check .` e `.venv/bin/pytest` e mostrar a saída completa. Corrigir tudo o que aparecer, sem apagar nem enfraquecer teste.
-- [ ] T032 Seguir o [quickstart.md](./quickstart.md) passos 1 a 5 com o servidor de verdade e `curl`, conferindo cada linha "Esperado".
+- [X] T031 Rodar `.venv/bin/ruff format .`, `.venv/bin/ruff check .` e `.venv/bin/pytest` e mostrar a saída completa. Corrigir tudo o que aparecer, sem apagar nem enfraquecer teste.
+- [X] T032 Seguir o [quickstart.md](./quickstart.md) passos 1 a 5 com o servidor de verdade e `curl`, conferindo cada linha "Esperado".
 - [ ] T033 Com o usuário, seguir o quickstart passo 6 com o Claude Code de verdade (configurar os hooks do [contrato](./contracts/events-endpoint.md), conferir servidor desligado e travado, vazamento e os dois pontos do [research.md](./research.md) item 11) e registrar o resultado nesse item. Se a pergunta do Claude ao usuário não aparecer como `esperando você`, abrir tarefa nova para o evento que faltar.
 - [ ] T034 Mostrar o resultado de T031 e o diff da branch e parar para a sua revisão. Só abrir PR se você pedir. Nunca mesclar (constituição, princípio V).
 

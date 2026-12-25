@@ -158,5 +158,14 @@ Resultados do teste real, feito em 2026-12-25 com o hook `http` da primeira vers
 5. **Não exercitado**: o pedido de permissão ao vivo (`PermissionRequest`), porque a sessão de teste
    libera as ações sem perguntar. Fica coberto pelos testes automáticos.
 
-Ainda a repetir com o hook de comando (`curl`): servidor desligado sem nenhum aviso, servidor ligado com
-a tabela mudando, e servidor travado com atraso de até 2 s e sem aviso.
+Repetido em 2026-12-25 com o hook de comando (`curl`), em três terminais (servidor, Claude Code e
+controle), todos com o resultado esperado, segundo o relato do usuário:
+
+6. **Confirmado**: servidor ligado, a tabela mudou para `trabalhando` e voltou a `parado`.
+7. **Confirmado**: servidor desligado, o Claude Code respondeu normalmente, sem aviso de hook falhou e
+   sem demora.
+8. **Confirmado**: servidor travado (`kill -STOP`), o Claude Code respondeu com atraso curto e sem aviso.
+9. **Confirmado**: depois do `kill -CONT`, a tabela voltou a acompanhar os eventos sozinha.
+
+Os tempos exatos do teste 8 não foram medidos no Claude Code. O que está medido é o comando isolado
+(item 1: 2,06 s com o servidor travado).

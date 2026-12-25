@@ -107,7 +107,7 @@ description: "Lista de tarefas: estado dos agentes por projeto"
 
 ### Implementation for User Story 3
 
-- [ ] T027 [US3] Em `src/cidadolandia/tracker.py`, fazer `project_states()` tratar como `NO_SIGNAL` a sessão em `WORKING` ou `WAITING` cujo `last_event_at` é mais velho que `silence_seconds` pelo `clock` recebido. O estado guardado não muda (`NO_SIGNAL` só é calculado ao mostrar, [data-model.md](./data-model.md)). Depende de T025.
+- [X] T027 [US3] Em `src/cidadolandia/tracker.py`, fazer `project_states()` tratar como `NO_SIGNAL` a sessão em `WORKING` ou `WAITING` cujo `last_event_at` é mais velho que `silence_seconds` pelo `clock` recebido. O estado guardado não muda (`NO_SIGNAL` só é calculado ao mostrar, [data-model.md](./data-model.md)). Depende de T025.
 
 **Checkpoint**: US1 a US3 passam. Quickstart passo 4, linha do tempo limite (use `silence_seconds = 10`).
 

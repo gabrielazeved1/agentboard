@@ -75,8 +75,15 @@ class Tracker:
     def project_states(self):
         states = {name: ProjectState.STOPPED for name in self._project_names}
         for session in self.sessions.values():
-            shown = ProjectState[session.state.name]
+            shown = self._shown_state(session)
             states[session.project] = min(
                 states[session.project], shown, key=PROJECT_PRIORITY.index
             )
         return states
+
+    # sem sinal não é guardado: é calculado aqui, pelo horário do último evento
+    def _shown_state(self, session):
+        silent_for = self._clock() - session.last_event_at
+        if session.state != SessionState.STOPPED and silent_for > self._silence_seconds:
+            return ProjectState.NO_SIGNAL
+        return ProjectState[session.state.name]

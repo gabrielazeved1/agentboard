@@ -88,7 +88,7 @@ description: "Lista de tarefas: estado dos agentes por projeto"
 
 ### Implementation for User Story 2
 
-- [ ] T024 [US2] Em `src/cidadolandia/projects.py`, estender `find_project` conforme [research.md](./research.md) item 6: candidatos = `cwd` e, se `cwd` estiver numa worktree, a raiz do repositório principal. Achar a worktree subindo as pastas a partir de `cwd` até um `.git`; se for arquivo, ler a linha `gitdir:` e tomar como raiz a pasta que contém o `.git` do trecho antes de `/worktrees/`. Escolher o projeto cadastrado de caminho mais longo que contém algum candidato. Só ler arquivos, nunca executar `git`. Formato inesperado é ignorado. Depende de T022.
+- [X] T024 [US2] Em `src/cidadolandia/projects.py`, estender `find_project` conforme [research.md](./research.md) item 6: candidatos = `cwd` e, se `cwd` estiver numa worktree, a raiz do repositório principal. Achar a worktree subindo as pastas a partir de `cwd` até um `.git`; se for arquivo, ler a linha `gitdir:` e tomar como raiz a pasta que contém o `.git` do trecho antes de `/worktrees/`. Escolher o projeto cadastrado de caminho mais longo que contém algum candidato. Só ler arquivos, nunca executar `git`. Formato inesperado é ignorado. Depende de T022.
 
 **Checkpoint**: US1 e US2 passam juntas. Quickstart passo 5.
 

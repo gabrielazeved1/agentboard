@@ -162,3 +162,54 @@ def test_error_message_does_not_print_file_content(tmp_path):
         load_config(write_config(tmp_path, text))
 
     assert "MARCADOR-NAO-GRAVAR" not in str(erro.value)
+
+
+@pytest.mark.parametrize(
+    "projects_toml",
+    [
+        '[project]\nname = "api"\npath = "/tmp"\n',
+        "project = 5\n",
+        "project = [1]\n",
+        'project = ["api"]\n',
+    ],
+    ids=["tabela", "numero", "lista de numeros", "lista de textos"],
+)
+def test_rejects_projects_that_are_not_a_list_of_tables(tmp_path, projects_toml):
+    with pytest.raises(ConfigError, match=r"\[\[project\]\]"):
+        load_config(write_config(tmp_path, projects_toml))
+
+
+@pytest.mark.parametrize("silence", ["nan", "inf", "-inf"])
+def test_rejects_silence_seconds_that_is_not_a_finite_number(tmp_path, make_project_dir, silence):
+    api = make_project_dir("api")
+    text = f"[tracking]\nsilence_seconds = {silence}\n" + project_block("api", api)
+
+    with pytest.raises(ConfigError, match=f"silence_seconds.*maior que 0.*{silence}"):
+        load_config(write_config(tmp_path, text))
+
+
+@pytest.mark.parametrize("silence", ["true", '"cinco"'])
+def test_rejects_silence_seconds_that_is_not_a_number(tmp_path, make_project_dir, silence):
+    api = make_project_dir("api")
+    text = f"[tracking]\nsilence_seconds = {silence}\n" + project_block("api", api)
+
+    with pytest.raises(ConfigError, match="silence_seconds"):
+        load_config(write_config(tmp_path, text))
+
+
+@pytest.mark.parametrize("port", ["true", '"8765"', "80.5"])
+def test_rejects_port_that_is_not_an_integer(tmp_path, make_project_dir, port):
+    api = make_project_dir("api")
+    text = f"[server]\nport = {port}\n" + project_block("api", api)
+
+    with pytest.raises(ConfigError, match="port"):
+        load_config(write_config(tmp_path, text))
+
+
+@pytest.mark.parametrize("field", ["name", "path"])
+def test_rejects_project_field_that_is_not_text(tmp_path, field):
+    other = 'path = "/tmp"' if field == "name" else 'name = "api"'
+    text = f"[[project]]\n{field} = 5\n{other}\n"
+
+    with pytest.raises(ConfigError, match=f"projeto 1.*{field}"):
+        load_config(write_config(tmp_path, text))

@@ -172,3 +172,21 @@ def test_events_from_a_worktree_count_in_the_same_project(client, tracker, api_d
         "site": ProjectState.STOPPED,
     }
     assert set(tracker.sessions) == {"principal", "worktree"}
+
+
+@pytest.mark.parametrize("fixture_name", ["user_prompt_submit", "permission_request", "stop"])
+def test_event_from_an_unregistered_folder_leaves_no_trace(
+    client, tracker, make_project_dir, fixture_name
+):
+    unregistered = make_project_dir("nao-cadastrada").resolve()
+    before = tracker.project_states()
+
+    response = post_event(client, fixture_name, cwd=str(unregistered), session_id="sessao-de-fora")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert tracker.project_states() == before
+    assert tracker.sessions == {}
+    assert str(unregistered) not in repr(vars(tracker))
+    assert "sessao-de-fora" not in repr(vars(tracker))
+    assert str(unregistered) not in repr(vars(client.app.state))

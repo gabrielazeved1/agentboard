@@ -121,7 +121,7 @@ description: "Lista de tarefas: estado dos agentes por projeto"
 
 Esta história já é atendida pela estrutura do US1: `find_project` devolve `None`, a API responde `204` e o `Tracker` ignora o evento de sessão desconhecida sem guardar nada. A tarefa abaixo só trava esse comportamento com um teste. Se o teste falhar, corrigir `src/cidadolandia/api.py`.
 
-- [ ] T028 [P] [US4] Acrescentar a `tests/test_api.py`: evento de `cwd` não cadastrado (e com `session_id` novo) responde `204`; `Tracker.project_states()` é igual antes e depois; o `Tracker` não tem nenhuma sessão; o `cwd` e o `session_id` do evento não aparecem em `repr(tracker)` nem em `vars` do app. Cobre FR-010 e SC-005.
+- [X] T028 [P] [US4] Acrescentar a `tests/test_api.py`: evento de `cwd` não cadastrado (e com `session_id` novo) responde `204`; `Tracker.project_states()` é igual antes e depois; o `Tracker` não tem nenhuma sessão; o `cwd` e o `session_id` do evento não aparecem em `repr(tracker)` nem em `vars` do app. Cobre FR-010 e SC-005.
 
 **Checkpoint**: as quatro histórias passam.
 

@@ -1,12 +1,12 @@
 import time
 
 import pytest
-from cidadolandia.api import create_app
-from cidadolandia.tracker import ProjectState, Tracker
 from conftest import load_event
 from fastapi.testclient import TestClient
 
+from cidadolandia.api import create_app
 from cidadolandia.config import Config, Project
+from cidadolandia.tracker import ProjectState, Tracker
 
 MARCADOR = "MARCADOR-NAO-GRAVAR"
 
@@ -156,3 +156,19 @@ def test_app_draws_the_table_while_it_runs(config, tracker):
     assert written
     assert "api" in written[0]
     assert "parado" in written[0]
+
+
+def test_events_from_a_worktree_count_in_the_same_project(client, tracker, api_dir, tmp_path):
+    (api_dir / ".git" / "worktrees" / "wt").mkdir(parents=True)
+    worktree = tmp_path / "fora" / "wt"
+    worktree.mkdir(parents=True)
+    (worktree / ".git").write_text(f"gitdir: {api_dir}/.git/worktrees/wt\n")
+
+    post_event(client, "user_prompt_submit", cwd=str(api_dir), session_id="principal")
+    post_event(client, "permission_request", cwd=str(worktree), session_id="worktree")
+
+    assert tracker.project_states() == {
+        "api": ProjectState.WAITING,
+        "site": ProjectState.STOPPED,
+    }
+    assert set(tracker.sessions) == {"principal", "worktree"}

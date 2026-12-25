@@ -191,3 +191,29 @@ def test_unknown_session_without_project_is_ignored_and_nothing_is_stored(tracke
 
     assert tracker.sessions == {}
     assert set(tracker.project_states().values()) == {ProjectState.STOPPED}
+
+
+def test_waiting_session_wins_over_a_working_one_until_it_stops(tracker):
+    send(tracker, "user_prompt_submit", session_id="trabalhando")
+    send(tracker, "permission_request", session_id="esperando")
+    assert tracker.project_states()["api"] == ProjectState.WAITING
+
+    send(tracker, "stop", session_id="esperando")
+    assert tracker.project_states()["api"] == ProjectState.WORKING
+
+
+def test_project_is_stopped_when_all_its_sessions_are_stopped(tracker):
+    send(tracker, "session_start", session_id="a")
+    send(tracker, "user_prompt_submit", session_id="b")
+    send(tracker, "stop", session_id="b")
+
+    assert tracker.project_states()["api"] == ProjectState.STOPPED
+
+
+def test_session_that_ended_no_longer_counts_for_the_project(tracker):
+    send(tracker, "user_prompt_submit", session_id="trabalhando")
+    send(tracker, "permission_request", session_id="esperando")
+
+    send(tracker, "session_end", session_id="esperando")
+
+    assert tracker.project_states()["api"] == ProjectState.WORKING

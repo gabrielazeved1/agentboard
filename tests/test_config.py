@@ -1,4 +1,5 @@
 import pytest
+
 from cidadolandia.config import ConfigError, Project, load_config
 
 

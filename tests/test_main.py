@@ -1,9 +1,9 @@
 import uvicorn
+
 from cidadolandia.__main__ import build_server_config, main
 from cidadolandia.api import create_app
-from cidadolandia.tracker import Tracker
-
 from cidadolandia.config import Config, Project
+from cidadolandia.tracker import Tracker
 
 
 def write_config(tmp_path, text):

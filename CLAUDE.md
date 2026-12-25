@@ -4,11 +4,16 @@ Cidade em pixel art que mostra o estado dos agentes de cada projeto.
 
 ## Stack
 
-Python no servidor. Na tela, TypeScript e PixiJS (proposta, a confirmar no plan).
+Python 3.12 no servidor, com FastAPI e Uvicorn. Estado em memória, projetos num arquivo TOML.
+Na tela gráfica, TypeScript e PixiJS (proposta, fica para outra feature). Por enquanto o estado
+aparece só no terminal.
 
 ## Comandos
 
-Ainda não existem. Preencha aqui os de rodar, testar e lint quando forem criados.
+- Instalar: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`
+- Rodar: `.venv/bin/python -m cidadolandia --config cidadolandia.toml` (copie `cidadolandia.example.toml`)
+- Testar: `.venv/bin/pytest`
+- Lint e formato: `.venv/bin/ruff check . && .venv/bin/ruff format --check .`
 
 ## Regras do projeto
 

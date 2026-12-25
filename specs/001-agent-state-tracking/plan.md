@@ -22,7 +22,7 @@ configuração.
 **Storage**: N/A. O estado fica só em memória. A lista de projetos vem de um arquivo TOML lido na
 partida.
 
-**Testing**: pytest. Os testes de HTTP usam o `TestClient` do FastAPI, que exige `httpx` só em
+**Testing**: pytest. Os testes de HTTP usam o `TestClient` do FastAPI, que exige `httpx2` só em
 desenvolvimento (aprovado, ver research.md, item 10).
 
 **Target Platform**: macOS e Linux, na máquina do usuário.

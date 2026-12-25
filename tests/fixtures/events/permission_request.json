@@ -1,0 +1,12 @@
+{
+  "session_id": "sessao-a",
+  "transcript_path": "/caminho/do/transcript.jsonl",
+  "cwd": "/caminho/do/projeto",
+  "hook_event_name": "PermissionRequest",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "MARCADOR-NAO-GRAVAR",
+    "description": "MARCADOR-NAO-GRAVAR"
+  }
+}

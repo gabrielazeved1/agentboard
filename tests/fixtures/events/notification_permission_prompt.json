@@ -1,0 +1,8 @@
+{
+  "session_id": "sessao-a",
+  "transcript_path": "/caminho/do/transcript.jsonl",
+  "cwd": "/caminho/do/projeto",
+  "hook_event_name": "Notification",
+  "message": "MARCADOR-NAO-GRAVAR",
+  "notification_type": "permission_prompt"
+}

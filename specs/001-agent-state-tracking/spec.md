@@ -82,7 +82,7 @@ Sessões de pastas que não cadastrei não devem aparecer, nem mudar o que vejo,
 - Chega um evento de uma sessão que o sistema ainda não conhecia (por exemplo, a sessão começou antes do sistema): ela passa a contar a partir desse evento.
 - Chega um evento malformado ou incompleto: é descartado sem derrubar o sistema e sem mudar nenhum estado.
 - Uma sessão termina de vez: ela deixa de contar para o projeto.
-- Uma sessão conhecida passa a mandar eventos de outra pasta (ela mudou de pasta, mesmo para fora de qualquer projeto cadastrado): os eventos continuam valendo para o projeto em que ela começou. Assim ela não fica presa em trabalhando sem receber o evento de parada.
+- Uma sessão conhecida passa a mandar eventos de outra pasta (ela mudou de pasta, mesmo para fora de qualquer projeto cadastrado): a sessão permanece no projeto onde começou, e os eventos continuam valendo para ele. Assim ela não fica presa em trabalhando sem receber o evento de parada.
 - Dois projetos cadastrados com pastas aninhadas (uma dentro da outra): o evento conta para o projeto cuja pasta é a mais específica.
 - Chegam eventos fora de ordem ou muito rápidos: o estado final reflete o último evento recebido de cada sessão.
 - O sistema está desligado enquanto o Claude Code roda: o Claude Code segue funcionando normalmente.
@@ -93,7 +93,7 @@ Sessões de pastas que não cadastrei não devem aparecer, nem mudar o que vejo,
 ### Functional Requirements
 
 - **FR-001**: O sistema DEVE manter uma lista de projetos cadastrados, cada um com nome e pasta.
-- **FR-002**: O sistema DEVE receber os eventos que o Claude Code emite e atribuir cada evento a uma sessão e, por meio da pasta da sessão, a um projeto cadastrado. Eventos de uma sessão já conhecida valem para o projeto dela, mesmo que a pasta do evento mude.
+- **FR-002**: O sistema DEVE receber os eventos que o Claude Code emite e atribuir cada evento a uma sessão e, por meio da pasta da sessão, a um projeto cadastrado. A sessão permanece no projeto onde começou: eventos de uma sessão já conhecida valem para esse projeto, mesmo que a pasta do evento mude.
 - **FR-003**: O sistema DEVE calcular, para cada sessão, um destes estados: trabalhando, esperando você, parado ou sem sinal.
 - **FR-004**: O sistema DEVE mostrar, para cada projeto cadastrado, um destes estados: trabalhando, esperando você, parado ou sem sinal.
 - **FR-005**: O estado do projeto DEVE resumir todas as suas sessões com esta prioridade: esperando você, depois trabalhando, depois sem sinal, depois parado.

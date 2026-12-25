@@ -33,21 +33,24 @@ cidade só observa (FR-014).
 
 ## Configuração dos hooks (fora do servidor)
 
-Exemplo para o `settings.json` do usuário, que vale para todos os projetos. Os hooks usam timeout
-curto e não usam `onFailure: "block"`, para que um servidor desligado ou lento não afete o Claude Code
-(FR-015).
+Exemplo para o `settings.json` do usuário (todos os projetos) ou para o `.claude/settings.local.json`
+de um projeto. Cada hook roda um `curl` que termina sempre com sucesso (`|| true`) e tem limite de tempo
+(`-m 2`), para que um servidor desligado ou lento não afete o Claude Code nem mostre aviso de falha
+(FR-015). O motivo de não usar o hook do tipo `http` está em [research.md](../research.md), item 1.
+
+O comando recebe o JSON do evento na entrada padrão (`--data-binary @-`) e não imprime nada.
 
 ```json
 {
   "hooks": {
-    "SessionStart":      [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8765/events", "timeout": 2 }] }],
-    "UserPromptSubmit":  [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8765/events", "timeout": 2 }] }],
-    "PreToolUse":        [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8765/events", "timeout": 2 }] }],
-    "PostToolUse":       [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8765/events", "timeout": 2 }] }],
-    "PermissionRequest": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8765/events", "timeout": 2 }] }],
-    "Notification":      [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8765/events", "timeout": 2 }] }],
-    "Stop":              [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8765/events", "timeout": 2 }] }],
-    "SessionEnd":        [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8765/events", "timeout": 1 }] }]
+    "SessionStart":      [{ "hooks": [{ "type": "command", "command": "curl -s -m 2 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8765/events || true", "timeout": 3 }] }],
+    "UserPromptSubmit":  [{ "hooks": [{ "type": "command", "command": "curl -s -m 2 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8765/events || true", "timeout": 3 }] }],
+    "PreToolUse":        [{ "hooks": [{ "type": "command", "command": "curl -s -m 2 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8765/events || true", "timeout": 3 }] }],
+    "PostToolUse":       [{ "hooks": [{ "type": "command", "command": "curl -s -m 2 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8765/events || true", "timeout": 3 }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "curl -s -m 2 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8765/events || true", "timeout": 3 }] }],
+    "Notification":      [{ "hooks": [{ "type": "command", "command": "curl -s -m 2 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8765/events || true", "timeout": 3 }] }],
+    "Stop":              [{ "hooks": [{ "type": "command", "command": "curl -s -m 2 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8765/events || true", "timeout": 3 }] }],
+    "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "curl -s -m 1 -o /dev/null -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8765/events || true", "timeout": 2 }] }]
   }
 }
 ```

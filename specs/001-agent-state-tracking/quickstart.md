@@ -76,14 +76,14 @@ Para ver "sem sinal" sem esperar 5 minutos, ponha `silence_seconds = 10` no arqu
 
 ## 6. Com o Claude Code de verdade
 
-1. Ponha os hooks do [contrato](./contracts/events-endpoint.md) no seu `settings.json`.
+1. Ponha os hooks do [contrato](./contracts/events-endpoint.md) no seu `settings.json`, ou no
+   `.claude/settings.local.json` do projeto, e abra uma sessão nova do Claude Code.
 2. Abra o Claude Code numa pasta cadastrada e peça algo que precise de permissão.
    Esperado: `trabalhando` e depois `esperando você` enquanto o pedido está aberto.
-3. **Conferir os dois pontos em aberto** ([research.md](./research.md), item 11): se o hook `http`
-   aceita a URL `http://127.0.0.1`, e se a pergunta que o Claude faz a você aparece como
-   `esperando você`.
+3. **Pergunta ao usuário**: peça algo que faça o Claude oferecer opções. Esperado: `esperando você`
+   (confirmado em [research.md](./research.md), item 11).
 4. **Servidor desligado**: pare o servidor (Ctrl+C) e use o Claude Code normalmente por alguns
-   minutos. Esperado: nenhum erro, nenhuma espera perceptível.
+   minutos. Esperado: nenhum erro, nenhum aviso de hook falhou, nenhuma espera perceptível.
 5. **Servidor travado**: suba o servidor de novo, ache o processo (`pgrep -f cidadolandia`), pare-o com
    `kill -STOP <pid>` e use o Claude Code por alguns minutos. Esperado: nenhum erro e nenhum evento atrasa
    o Claude Code por mais de cerca de 2 s. Depois `kill -CONT <pid>`.

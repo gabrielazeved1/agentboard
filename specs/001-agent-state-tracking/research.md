@@ -5,18 +5,28 @@ consultada em 2026-12-25.
 
 ## 1. Como os eventos chegam
 
-- **Decisão**: hook do tipo `http`, que faz `POST` do JSON do evento para `http://127.0.0.1:<porta>/events`.
-- **Motivo**: não roda comando de shell em cada evento, e a documentação diz que falha de conexão,
-  status não-2xx e timeout não bloqueiam o Claude Code por padrão.
-- **Alternativa descartada**: hook `command` com `curl`. Executa um processo por evento e precisa de
-  `|| true` para não falhar.
+- **Decisão**: hook do tipo `command` que roda `curl` para fazer `POST` do JSON do evento (lido da
+  entrada padrão) para `http://127.0.0.1:<porta>/events`, com `-m 2` e `|| true`. O comando completo
+  está em [contracts/events-endpoint.md](./contracts/events-endpoint.md).
+- **Motivo**: o `|| true` faz o hook terminar sempre com sucesso, então o Claude Code não mostra aviso
+  nenhum quando o servidor está desligado. O `-m 2` limita a espera quando ele está travado. Medido em
+  2026-12-25: servidor desligado, 0,05 s; servidor travado, 2,06 s; nos dois casos código de saída 0 e
+  nenhuma saída. O comando é fixo e nosso, não executa nada vindo do agente (constituição, princípio II).
+- **Alternativa descartada**: hook do tipo `http`, que era a escolha da primeira versão do plano.
+  Fatos: a documentação diz que falha de conexão não bloqueia o Claude Code, e o teste real confirmou
+  (o Claude respondeu normalmente, em 0 s). Mas, com o servidor desligado, o Claude Code mostrou a
+  cada evento um aviso `hook failed: connect ECONNREFUSED 127.0.0.1:8765`. Não bloqueia, só faz barulho,
+  e o hook `http` não tem como engolir o erro. Num `settings.json` global o aviso apareceria em todo
+  projeto, cadastrado ou não, sempre que o servidor estivesse desligado. Custo da troca: um processo
+  `curl` por evento.
 
 ## 2. Servidor desligado ou lento não pode afetar o Claude Code
 
 - **Decisão**:
-  - Não usar `onFailure: "block"`. O padrão já não bloqueia.
-  - Pôr `timeout` curto em cada hook (2 s, e 1 s em `SessionEnd`). O padrão da documentação é 600 s,
-    o que deixaria um servidor travado atrasando o Claude Code.
+  - O hook termina sempre com código 0 (`|| true`), então uma falha nunca bloqueia nem é mostrada.
+  - Dois limites de tempo: `curl -m 2` (`-m 1` em `SessionEnd`) e, como segunda barreira, o `timeout`
+    do hook (3 s, e 2 s em `SessionEnd`). O padrão da documentação é 600 s, o que deixaria um
+    servidor travado atrasando o Claude Code.
   - O servidor responde `204` sem corpo. A documentação diz que 2xx com corpo JSON é lido como
     decisão do hook (por exemplo `permissionDecision`), e a cidade não pode dar nenhuma.
   - O tratamento de um evento não faz I/O de rede nem de disco além de consultar poucos arquivos
@@ -124,18 +134,38 @@ consultada em 2026-12-25.
 | `uvicorn` (sem extras) | execução | você pediu | aprovada |
 | `pytest` | desenvolvimento | você pediu | aprovada |
 | `ruff` | desenvolvimento | você pediu | aprovada |
-| `httpx` | desenvolvimento | o `TestClient` do FastAPI não funciona sem ele | aprovada |
-| `setuptools` | só de build | backend de build do `pyproject.toml`, baixado pelo `pip` e que não entra na execução | **pede sua aprovação** |
+| `httpx2` | desenvolvimento | o `TestClient` do FastAPI não funciona sem ele, e o Starlette considera o `httpx` obsoleto nele | aprovada |
+| `setuptools` | só de build | backend de build do `pyproject.toml`, baixado pelo `pip` e que não entra na execução | aprovada |
 
-- **Por que o `httpx`**: sem ele, os testes do endpoint teriam de subir um Uvicorn de verdade e usar
+- **Por que o `httpx2`** (aprovado no lugar do `httpx`, que o Starlette marca como obsoleto no `TestClient`): sem ele, os testes do endpoint teriam de subir um Uvicorn de verdade e usar
   `urllib`, o que é mais lento e dá mais código. O `Pydantic` e o `Starlette` já vêm com o FastAPI.
 - **Ambiente**: `venv` e `pip` com `pyproject.toml`. Não adiciono gerenciador de pacotes.
 
 ## 11. A verificar com o Claude Code de verdade
 
-Dois pontos que a documentação não deixa claros e que o quickstart confere:
+Resultados do teste real, feito em 2026-12-25 com o hook `http` da primeira versão do plano:
 
-1. O hook `http` aceita uma URL `http://127.0.0.1:...` (os exemplos da documentação usam `https`).
-   Se o sandbox do Bash estiver ligado, pode ser preciso liberar o host em
-   `sandbox.network.allowedDomains`.
-2. Quais eventos aparecem quando o Claude faz uma pergunta ao usuário (item 3).
+1. **Confirmado**: o hook `http` aceitou `http://127.0.0.1:8765`, e a tabela mudou de `parado` para
+   `trabalhando` e de volta.
+2. **Confirmado**: a pergunta que o Claude faz ao usuário aparece como `esperando você`, sem evento
+   novo a tratar.
+3. **Achado que mudou o plano**: com o servidor desligado, o hook `http` mostra um aviso por evento
+   (`hook failed: connect ECONNREFUSED`), sem bloquear. Por isso o item 1 passou a usar `curl` com
+   `|| true`.
+4. **Confirmado**: com o servidor travado (`kill -STOP`) e o hook `http` com `timeout: 2`, o Claude Code
+   esperou 2 s, mostrou `hook timed out after 2s` e respondeu normalmente (4 s no total, contra os 600 s
+   do padrão). Não bloqueou, mas também mostrou um aviso.
+5. **Não exercitado**: o pedido de permissão ao vivo (`PermissionRequest`), porque a sessão de teste
+   libera as ações sem perguntar. Fica coberto pelos testes automáticos.
+
+Repetido em 2026-12-25 com o hook de comando (`curl`), em três terminais (servidor, Claude Code e
+controle), todos com o resultado esperado, segundo o relato do usuário:
+
+6. **Confirmado**: servidor ligado, a tabela mudou para `trabalhando` e voltou a `parado`.
+7. **Confirmado**: servidor desligado, o Claude Code respondeu normalmente, sem aviso de hook falhou e
+   sem demora.
+8. **Confirmado**: servidor travado (`kill -STOP`), o Claude Code respondeu com atraso curto e sem aviso.
+9. **Confirmado**: depois do `kill -CONT`, a tabela voltou a acompanhar os eventos sozinha.
+
+Os tempos exatos do teste 8 não foram medidos no Claude Code. O que está medido é o comando isolado
+(item 1: 2,06 s com o servidor travado).

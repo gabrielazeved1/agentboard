@@ -82,6 +82,7 @@ Sessões de pastas que não cadastrei não devem aparecer, nem mudar o que vejo,
 - Chega um evento de uma sessão que o sistema ainda não conhecia (por exemplo, a sessão começou antes do sistema): ela passa a contar a partir desse evento.
 - Chega um evento malformado ou incompleto: é descartado sem derrubar o sistema e sem mudar nenhum estado.
 - Uma sessão termina de vez: ela deixa de contar para o projeto.
+- Uma sessão conhecida passa a mandar eventos de outra pasta (ela mudou de pasta, mesmo para fora de qualquer projeto cadastrado): os eventos continuam valendo para o projeto em que ela começou. Assim ela não fica presa em trabalhando sem receber o evento de parada.
 - Dois projetos cadastrados com pastas aninhadas (uma dentro da outra): o evento conta para o projeto cuja pasta é a mais específica.
 - Chegam eventos fora de ordem ou muito rápidos: o estado final reflete o último evento recebido de cada sessão.
 - O sistema está desligado enquanto o Claude Code roda: o Claude Code segue funcionando normalmente.
@@ -92,7 +93,7 @@ Sessões de pastas que não cadastrei não devem aparecer, nem mudar o que vejo,
 ### Functional Requirements
 
 - **FR-001**: O sistema DEVE manter uma lista de projetos cadastrados, cada um com nome e pasta.
-- **FR-002**: O sistema DEVE receber os eventos que o Claude Code emite e atribuir cada evento a uma sessão e, por meio da pasta da sessão, a um projeto cadastrado.
+- **FR-002**: O sistema DEVE receber os eventos que o Claude Code emite e atribuir cada evento a uma sessão e, por meio da pasta da sessão, a um projeto cadastrado. Eventos de uma sessão já conhecida valem para o projeto dela, mesmo que a pasta do evento mude.
 - **FR-003**: O sistema DEVE calcular, para cada sessão, um destes estados: trabalhando, esperando você, parado ou sem sinal.
 - **FR-004**: O sistema DEVE mostrar, para cada projeto cadastrado, um destes estados: trabalhando, esperando você, parado ou sem sinal.
 - **FR-005**: O estado do projeto DEVE resumir todas as suas sessões com esta prioridade: esperando você, depois trabalhando, depois sem sinal, depois parado.
@@ -100,9 +101,9 @@ Sessões de pastas que não cadastrei não devem aparecer, nem mudar o que vejo,
 - **FR-007**: Sessões cujas pastas são worktrees de um projeto cadastrado DEVEM contar no mesmo projeto.
 - **FR-008**: Uma sessão ativa (trabalhando ou esperando você) sem eventos além do tempo limite DEVE passar a sem sinal. Uma sessão parada não muda.
 - **FR-009**: Um novo evento de uma sessão sem sinal DEVE tirá-la desse estado e aplicar o estado que o evento indica.
-- **FR-010**: Eventos de pastas não cadastradas DEVEM ser ignorados: não mudam o que é mostrado e nada sobre eles é guardado.
+- **FR-010**: Eventos de pastas não cadastradas DEVEM ser ignorados, quando a sessão ainda não é conhecida: não mudam o que é mostrado e nada sobre eles é guardado.
 - **FR-011**: O estado de todos os projetos DEVE aparecer no terminal, numa única tela, e atualizar sozinho quando o estado muda.
-- **FR-012**: O sistema NÃO DEVE guardar código, comandos, textos de prompts nem segredos que venham nos eventos. Só guarda o que é preciso para o estado: identificador da sessão, pasta, tipo do evento e horário.
+- **FR-012**: O sistema NÃO DEVE guardar código, comandos, textos de prompts nem segredos que venham nos eventos. Só guarda o que é preciso para o estado: identificador da sessão, projeto, estado e horário do último evento.
 - **FR-013**: O sistema DEVE aceitar eventos apenas da própria máquina.
 - **FR-014**: O sistema NUNCA DEVE executar comandos dos agentes nem alterar o que eles fazem. Ele só observa.
 - **FR-015**: Uma falha do sistema (desligado, erro ou evento inválido) NUNCA DEVE atrapalhar nem atrasar o Claude Code.
@@ -125,7 +126,7 @@ Sessões de pastas que não cadastrei não devem aparecer, nem mudar o que vejo,
 - **SC-003**: Em 100% dos casos de teste com várias sessões, o projeto aparece como esperando você quando qualquer uma das sessões espera.
 - **SC-004**: Uma sessão ativa sem eventos aparece como sem sinal em até 5 segundos depois de passar o tempo limite.
 - **SC-005**: Eventos de pastas não cadastradas não alteram a tela e não deixam nenhum registro em 100% dos casos de teste.
-- **SC-006**: Com o sistema desligado ou com falha, o Claude Code continua funcionando sem erro e sem atraso perceptível.
+- **SC-006**: Com o sistema desligado, travado ou com falha, o Claude Code continua funcionando sem erro e nenhum evento o atrasa por mais de 2 segundos.
 - **SC-007**: Nenhum código, comando, prompt ou segredo vindo de eventos aparece em dados guardados ou em logs.
 
 ## Assumptions

@@ -73,6 +73,9 @@ consultada em 2026-12-25.
   algum candidato.
 - **Motivo**: cobre worktrees fora da pasta do projeto, subpastas, e projetos aninhados (spec,
   Edge Cases), sem rodar `git`. Rodar `git` seria executar comandos, e a cidade só observa.
+- **Só para sessões desconhecidas**: depois do primeiro evento a sessão fica presa ao projeto, então
+  mudar de pasta (inclusive para fora de qualquer projeto) não solta a sessão nem a deixa presa em
+  trabalhando.
 - **Sem cache**: guardar pastas já vistas guardaria também pastas não cadastradas, e FR-010 diz que nada
   sobre elas é guardado. O custo é poucas consultas de arquivo por evento.
 - **Limite**: repositórios criados com `--separate-git-dir` ou submódulos usam outro formato de `.git`
@@ -99,6 +102,8 @@ consultada em 2026-12-25.
   linhas) e um comando separado que consulta o servidor (precisaria de mais um endpoint).
 - **Falha da tela**: uma exceção ao desenhar é registrada (sem conteúdo de evento) e a tarefa segue. Ela
   não derruba o servidor.
+- **Escrita fora do laço de eventos**: o texto é escrito com `asyncio.to_thread`. Se o terminal travar a
+  saída, só a tarefa da tela espera, e o servidor segue respondendo aos hooks dentro do timeout.
 
 ## 9. Sem sinal é calculado, não guardado
 
@@ -120,6 +125,7 @@ consultada em 2026-12-25.
 | `pytest` | desenvolvimento | você pediu | aprovada |
 | `ruff` | desenvolvimento | você pediu | aprovada |
 | `httpx` | desenvolvimento | o `TestClient` do FastAPI não funciona sem ele | aprovada |
+| `setuptools` | só de build | backend de build do `pyproject.toml`, baixado pelo `pip` e que não entra na execução | **pede sua aprovação** |
 
 - **Por que o `httpx`**: sem ele, os testes do endpoint teriam de subir um Uvicorn de verdade e usar
   `urllib`, o que é mais lento e dá mais código. O `Pydantic` e o `Starlette` já vêm com o FastAPI.

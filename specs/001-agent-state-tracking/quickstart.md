@@ -38,20 +38,28 @@ Esperado: uma tabela com os projetos cadastrados, todos `parado`, redesenhada a 
 
 ## 4. Enviar eventos de exemplo (sem o Claude Code)
 
-Com o servidor rodando, em outro terminal, use os exemplos de `tests/fixtures/events/`. Troque o
-`cwd` do exemplo pela pasta de um projeto cadastrado.
+Com o servidor rodando, em outro terminal, use os exemplos de `tests/fixtures/events/`. A função abaixo
+troca o `cwd` e o `session_id` do exemplo e envia o evento (escreva o `PROJETO` com a pasta de um projeto
+cadastrado):
 
 ```sh
-curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8765/events \
-  -H 'Content-Type: application/json' --data @tests/fixtures/events/user_prompt_submit.json
+PROJETO=~/projects/portfolio/cidadolandia
+enviar() {  # uso: enviar <evento> <session_id> [cwd]
+  sed -e "s#/caminho/do/projeto#${3:-$PROJETO}#" -e "s#sessao-a#$2#" "tests/fixtures/events/$1.json" |
+    curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8765/events \
+      -H 'Content-Type: application/json' --data @-
+}
+
+enviar user_prompt_submit a
 ```
 
 | Passo | Esperado |
 | --- | --- |
-| enviar `user_prompt_submit` | resposta `204`, projeto `trabalhando` em até 2 s |
-| enviar `permission_request` | projeto `esperando você` |
-| enviar `stop` | projeto `parado` |
-| enviar evento com `cwd` não cadastrado | resposta `204`, tela igual |
+| `enviar user_prompt_submit a` | resposta `204`, projeto `trabalhando` em até 2 s |
+| `enviar permission_request a` | projeto `esperando você` |
+| `enviar stop a` | projeto `parado` |
+| `enviar user_prompt_submit nova /tmp` (sessão nova, pasta não cadastrada) | resposta `204`, tela igual |
+| `enviar user_prompt_submit a /tmp` (sessão `a` já conhecida, pasta fora dos projetos) | resposta `204`, o projeto de `a` fica `trabalhando` |
 | enviar corpo sem `session_id` | resposta `422` com mensagem fixa |
 | esperar o tempo limite depois de um `user_prompt_submit` | projeto `sem sinal` |
 | enviar `Host` não local (`-H 'Host: exemplo.com'`) | resposta `400` |
@@ -60,11 +68,11 @@ Para ver "sem sinal" sem esperar 5 minutos, ponha `silence_seconds = 10` no arqu
 
 ## 5. Várias sessões e worktree
 
-1. Envie `user_prompt_submit` com `session_id` "a" e depois `permission_request` com `session_id` "b",
-   as duas com o `cwd` do mesmo projeto. Esperado: `esperando você`.
-2. Envie `stop` para "b". Esperado: `trabalhando`.
-3. Crie uma worktree de um projeto cadastrado (`git worktree add ../teste-wt`) e envie um evento com
-   `cwd` dela. Esperado: o evento conta no mesmo projeto, sem projeto novo.
+1. Rode `enviar user_prompt_submit a` e depois `enviar permission_request b`, as duas no mesmo projeto.
+   Esperado: `esperando você`.
+2. Rode `enviar stop b`. Esperado: `trabalhando`.
+3. Crie uma worktree de um projeto cadastrado (`git worktree add ../teste-wt`) e rode
+   `enviar user_prompt_submit c "$PWD/../teste-wt"`. Esperado: o evento conta no mesmo projeto, sem projeto novo.
 
 ## 6. Com o Claude Code de verdade
 
@@ -76,4 +84,7 @@ Para ver "sem sinal" sem esperar 5 minutos, ponha `silence_seconds = 10` no arqu
    `esperando você`.
 4. **Servidor desligado**: pare o servidor (Ctrl+C) e use o Claude Code normalmente por alguns
    minutos. Esperado: nenhum erro, nenhuma espera perceptível.
-5. **Sem vazamento**: nenhum texto de prompt ou comando aparece na tela do servidor nem em logs.
+5. **Servidor travado**: suba o servidor de novo, ache o processo (`pgrep -f cidadolandia`), pare-o com
+   `kill -STOP <pid>` e use o Claude Code por alguns minutos. Esperado: nenhum erro e nenhum evento atrasa
+   o Claude Code por mais de cerca de 2 s. Depois `kill -CONT <pid>`.
+6. **Sem vazamento**: nenhum texto de prompt ou comando aparece na tela do servidor nem em logs.

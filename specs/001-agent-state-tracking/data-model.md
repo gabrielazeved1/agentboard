@@ -32,7 +32,7 @@ Do corpo recebido o servidor lê só quatro campos e descarta o resto.
 | Campo | Uso |
 | --- | --- |
 | `session_id` | escolhe a sessão |
-| `cwd` | escolhe o projeto |
+| `cwd` | escolhe o projeto, só quando a sessão ainda não é conhecida |
 | `hook_event_name` | escolhe a transição |
 | `notification_type` | só em `Notification`, escolhe a transição |
 
@@ -83,5 +83,7 @@ Um projeto sem sessões é `stopped` (FR-006).
 Project 1 ──── 0..n Session
 ```
 
-Uma sessão pertence a um só projeto: o de caminho mais longo que contém a pasta do evento ou a raiz do
-repositório principal, no caso de worktree (research.md, item 6).
+Uma sessão pertence a um só projeto: o de caminho mais longo que contém a pasta do primeiro evento dela ou
+a raiz do repositório principal, no caso de worktree (research.md, item 6). Depois disso o projeto não
+muda: eventos seguintes da mesma sessão valem para ele, mesmo que a pasta do evento mude. Evento de sessão
+desconhecida cuja pasta não é de projeto cadastrado é ignorado e nada é guardado.

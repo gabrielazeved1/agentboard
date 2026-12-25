@@ -33,7 +33,8 @@ desenvolvimento (aprovado, ver research.md, item 10).
 limite (SC-004). A tela é redesenhada a cada 1 s. Cada evento é tratado sem I/O além de poucas
 consultas de arquivo ao resolver a pasta.
 
-**Constraints**: ouvir só em 127.0.0.1. Responder em milissegundos e sem corpo. Nunca gravar nem
+**Constraints**: ouvir só em 127.0.0.1. Responder em milissegundos e sem corpo, mesmo com o terminal
+travado (a escrita da tela roda fora do laço de eventos). Nunca gravar nem
 logar o conteúdo dos eventos. Falha do servidor não pode afetar o Claude Code.
 
 **Scale/Scope**: um usuário, dezenas de projetos e de sessões no máximo.
@@ -85,11 +86,14 @@ src/cidadolandia/
 
 tests/
 ├── fixtures/events/            # exemplos de eventos, sem código nem segredos
+├── conftest.py                 # carrega eventos de exemplo e relógio falso
 ├── test_config.py
 ├── test_projects.py
 ├── test_tracker.py
 ├── test_display.py
-└── test_api.py
+├── test_api.py
+├── test_main.py
+└── test_privacy.py             # procura um texto marcador em tudo que é guardado ou escrito
 ```
 
 **Structure Decision**: projeto único em `src/`. Cada arquivo faz uma coisa, e `tracker.py` e

@@ -6,7 +6,8 @@ import time
 from datetime import datetime
 
 import pytest
-from cidadolandia.display import render, run_display
+
+from cidadolandia.display import COLORS, render, run_display
 from cidadolandia.tracker import ProjectState
 
 AGORA = datetime(2026, 12, 25, 14, 32, 5)
@@ -112,3 +113,12 @@ def test_a_blocked_write_does_not_block_the_event_loop():
         return elapsed
 
     assert asyncio.run(scenario()) < 1.0
+
+
+def test_render_shows_no_signal_with_its_own_color():
+    colors = {state: COLORS[state] for state in ProjectState}
+
+    text = render({"api": ProjectState.NO_SIGNAL}, AGORA)
+
+    assert len(set(colors.values())) == len(ProjectState)
+    assert f"{colors[ProjectState.NO_SIGNAL]}sem sinal" in text

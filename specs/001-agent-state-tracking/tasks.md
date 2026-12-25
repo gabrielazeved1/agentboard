@@ -102,8 +102,8 @@ description: "Lista de tarefas: estado dos agentes por projeto"
 
 ### Tests for User Story 3 (escrever primeiro) ⚠️
 
-- [ ] T025 [P] [US3] Acrescentar a `tests/test_tracker.py`, usando `FakeClock`: sessão trabalhando e sessão esperando passam a sem sinal quando `agora - last_event_at` é maior que `silence_seconds` (exatamente no limite ainda não); sessão parada nunca vira sem sinal; novo evento de sessão sem sinal volta ao estado que o evento indica; prioridade com várias sessões: trabalhando vence sem sinal, sem sinal vence parado, esperando vence todos.
-- [ ] T026 [P] [US3] Acrescentar a `tests/test_display.py` que `render` mostra `sem sinal` para `ProjectState.NO_SIGNAL`, com cor própria. O rótulo já existe desde T018, então este teste deve passar de saída.
+- [X] T025 [P] [US3] Acrescentar a `tests/test_tracker.py`, usando `FakeClock`: sessão trabalhando e sessão esperando passam a sem sinal quando `agora - last_event_at` é maior que `silence_seconds` (exatamente no limite ainda não); sessão parada nunca vira sem sinal; novo evento de sessão sem sinal volta ao estado que o evento indica; prioridade com várias sessões: trabalhando vence sem sinal, sem sinal vence parado, esperando vence todos.
+- [X] T026 [P] [US3] Acrescentar a `tests/test_display.py` que `render` mostra `sem sinal` para `ProjectState.NO_SIGNAL`, com cor própria. O rótulo já existe desde T018, então este teste deve passar de saída.
 
 ### Implementation for User Story 3
 

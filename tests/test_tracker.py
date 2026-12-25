@@ -217,3 +217,79 @@ def test_session_that_ended_no_longer_counts_for_the_project(tracker):
     send(tracker, "session_end", session_id="esperando")
 
     assert tracker.project_states()["api"] == ProjectState.WORKING
+
+
+@pytest.mark.parametrize("fixture_name", ["user_prompt_submit", "permission_request"])
+def test_active_session_without_events_past_the_limit_shows_no_signal(tracker, clock, fixture_name):
+    send(tracker, fixture_name)
+
+    clock.advance(301)
+
+    assert tracker.project_states()["api"] == ProjectState.NO_SIGNAL
+
+
+def test_session_exactly_at_the_limit_is_still_active(tracker, clock):
+    send(tracker, "user_prompt_submit")
+
+    clock.advance(300)
+
+    assert tracker.project_states()["api"] == ProjectState.WORKING
+
+
+@pytest.mark.parametrize("fixture_name", ["session_start", "stop"])
+def test_stopped_session_never_turns_into_no_signal(tracker, clock, fixture_name):
+    send(tracker, fixture_name)
+
+    clock.advance(100000)
+
+    assert tracker.project_states()["api"] == ProjectState.STOPPED
+
+
+def test_no_signal_is_only_shown_and_the_stored_state_does_not_change(tracker, clock):
+    send(tracker, "user_prompt_submit")
+
+    clock.advance(301)
+
+    assert tracker.project_states()["api"] == ProjectState.NO_SIGNAL
+    assert tracker.sessions["s1"].state == SessionState.WORKING
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "expected"),
+    [
+        ("user_prompt_submit", ProjectState.WORKING),
+        ("permission_request", ProjectState.WAITING),
+        ("stop", ProjectState.STOPPED),
+    ],
+)
+def test_new_event_takes_the_session_out_of_no_signal(tracker, clock, fixture_name, expected):
+    send(tracker, "user_prompt_submit")
+    clock.advance(301)
+    assert tracker.project_states()["api"] == ProjectState.NO_SIGNAL
+
+    send(tracker, fixture_name)
+
+    assert tracker.project_states()["api"] == expected
+
+
+def test_project_priority_with_a_silent_session(tracker, clock):
+    send(tracker, "user_prompt_submit", session_id="muda")
+    send(tracker, "stop", session_id="parada")
+    clock.advance(301)
+    assert tracker.project_states()["api"] == ProjectState.NO_SIGNAL
+
+    send(tracker, "user_prompt_submit", session_id="trabalhando")
+    assert tracker.project_states()["api"] == ProjectState.WORKING
+
+    send(tracker, "permission_request", session_id="esperando")
+    assert tracker.project_states()["api"] == ProjectState.WAITING
+
+
+def test_silence_limit_is_counted_per_session(tracker, clock):
+    send(tracker, "user_prompt_submit", session_id="antiga")
+    clock.advance(200)
+    send(tracker, "user_prompt_submit", session_id="recente")
+    clock.advance(150)
+
+    assert tracker.sessions["antiga"].last_event_at == 1000.0
+    assert tracker.project_states()["api"] == ProjectState.WORKING

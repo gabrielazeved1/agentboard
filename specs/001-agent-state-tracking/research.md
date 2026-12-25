@@ -169,3 +169,15 @@ controle), todos com o resultado esperado, segundo o relato do usuário:
 
 Os tempos exatos do teste 8 não foram medidos no Claude Code. O que está medido é o comando isolado
 (item 1: 2,06 s com o servidor travado).
+
+### Verificações ainda abertas (revisão depois do merge)
+
+- **Vazamento no Claude Code real (quickstart, passo 6.6)**: não há resultado registrado por quem fez o
+  teste. O que está verificado: os testes automáticos (`tests/test_privacy.py`) e o servidor real com
+  `curl`, em duas execuções em 2026-12-25, com zero ocorrências do texto marcador na saída do servidor.
+- **Limite de 2 s (SC-006)**: o comando isolado levou 2,06 s com o servidor travado. Os cerca de 60 ms a
+  mais são a partida do processo `curl`. A spec diz "por mais de 2 segundos". Decidir se a spec aceita
+  "cerca de 2 segundos" ou se o `-m` diminui.
+- **Atraso acumulado**: cada chamada de ferramenta dispara dois eventos (`PreToolUse` e `PostToolUse`),
+  então, com o servidor travado, o atraso por ferramenta pode chegar a cerca de 4 s. O limite de 2 s é
+  por evento.

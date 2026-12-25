@@ -32,3 +32,6 @@ extend-exclude = [".specify", ".claude"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["cidadolandia"]

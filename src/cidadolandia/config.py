@@ -1,3 +1,4 @@
+import math
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,7 +67,8 @@ def parse_port(value):
 
 
 def parse_silence_seconds(value):
-    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+    is_number = isinstance(value, int | float) and not isinstance(value, bool)
+    if not is_number or not math.isfinite(value) or value <= 0:
         raise ConfigError(f"silence_seconds deve ser um número maior que 0, recebi {value!r}")
     return value
 
@@ -74,6 +76,8 @@ def parse_silence_seconds(value):
 def parse_projects(entries):
     if not entries:
         raise ConfigError("nenhum projeto cadastrado: adicione ao menos um [[project]]")
+    if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+        raise ConfigError("os projetos devem ser escritos como [[project]], um bloco por projeto")
     projects = [parse_project(number, entry) for number, entry in enumerate(entries, start=1)]
     reject_repeated(projects)
     return tuple(projects)

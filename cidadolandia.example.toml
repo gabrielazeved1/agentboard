@@ -1,0 +1,13 @@
+[server]
+port = 8765              # opcional, padrão 8765
+
+[tracking]
+silence_seconds = 300    # opcional, padrão 300 (5 minutos): sem eventos por esse tempo vira sem sinal
+
+[[project]]
+name = "cidadolandia"
+path = "~/projects/portfolio/cidadolandia"
+
+[[project]]
+name = "outro-projeto"
+path = "~/projects/outro-projeto"

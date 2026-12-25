@@ -1,0 +1,11 @@
+{
+  "session_id": "sessao-a",
+  "transcript_path": "/caminho/do/transcript.jsonl",
+  "cwd": "/caminho/do/projeto",
+  "hook_event_name": "Stop",
+  "permission_mode": "default",
+  "stop_hook_active": false,
+  "last_assistant_message": "MARCADOR-NAO-GRAVAR",
+  "background_tasks": [],
+  "session_crons": []
+}

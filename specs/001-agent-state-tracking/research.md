@@ -125,7 +125,7 @@ consultada em 2026-12-25.
 | `pytest` | desenvolvimento | você pediu | aprovada |
 | `ruff` | desenvolvimento | você pediu | aprovada |
 | `httpx` | desenvolvimento | o `TestClient` do FastAPI não funciona sem ele | aprovada |
-| `setuptools` | só de build | backend de build do `pyproject.toml`, baixado pelo `pip` e que não entra na execução | **pede sua aprovação** |
+| `setuptools` | só de build | backend de build do `pyproject.toml`, baixado pelo `pip` e que não entra na execução | aprovada |
 
 - **Por que o `httpx`**: sem ele, os testes do endpoint teriam de subir um Uvicorn de verdade e usar
   `urllib`, o que é mais lento e dá mais código. O `Pydantic` e o `Starlette` já vêm com o FastAPI.

@@ -24,8 +24,8 @@ description: "Lista de tarefas: estado dos agentes por projeto"
 
 **Purpose**: projeto Python instalável, com lint, formato e testes funcionando
 
-- [ ] T001 Criar a branch `001-agent-state-tracking` a partir da `main` (`git switch -c 001-agent-state-tracking`). Todo o trabalho desta lista é commitado nela. Nada vai para a `main` sem a sua revisão (constituição, princípio V).
-- [ ] T002 Criar `pyproject.toml` na raiz: `requires-python = ">=3.12"`, layout `src/`, dependências de execução `fastapi` e `uvicorn` (sem extras), extra `dev` com `pytest`, `ruff` e `httpx` (todas aprovadas, ver research.md item 10), `setuptools` como backend de build (só de build; aprovação pendente, ver research.md item 10), `[tool.pytest.ini_options]` com `testpaths = ["tests"]` e `pythonpath = ["src"]`, `[tool.ruff]` com `line-length = 100` e `select = ["E", "F", "I", "B"]`
+- [X] T001 Criar a branch `001-agent-state-tracking` a partir da `main` (`git switch -c 001-agent-state-tracking`). Todo o trabalho desta lista é commitado nela. Nada vai para a `main` sem a sua revisão (constituição, princípio V).
+- [ ] T002 Criar `pyproject.toml` na raiz: `requires-python = ">=3.12"`, layout `src/`, dependências de execução `fastapi` e `uvicorn` (sem extras), extra `dev` com `pytest`, `ruff` e `httpx` (todas aprovadas, ver research.md item 10), `setuptools` como backend de build (só de build; aprovado, ver research.md item 10), `[tool.pytest.ini_options]` com `testpaths = ["tests"]` e `pythonpath = ["src"]`, `[tool.ruff]` com `line-length = 100` e `select = ["E", "F", "I", "B"]`
 - [ ] T003 [P] Criar `.gitignore` na raiz com `.venv/`, `__pycache__/`, `*.egg-info/`, `.pytest_cache/`, `.ruff_cache/` e `cidadolandia.toml` (a configuração real tem caminhos da máquina)
 - [ ] T004 [P] Criar `cidadolandia.example.toml` na raiz, igual ao exemplo de [contracts/config-file.md](./contracts/config-file.md) (seções `[server]`, `[tracking]` e dois `[[project]]`)
 - [ ] T005 [P] Criar o pacote vazio `src/cidadolandia/__init__.py`

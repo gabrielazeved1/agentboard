@@ -163,10 +163,10 @@ caracteres). Para a captura sair depois da primeira consulta, a página ficou de
 uma página de apoio que segurava o `load` por alguns segundos. A página de apoio e os arquivos de
 teste ficaram fora do repositório.
 
-1. **Não exercitado**: o ícone `data:,` com a política `default-src 'self'`. Em modo headless não há
+1. **Verificado depois, ver o item 11 e os itens 12 a 17**: o ícone `data:,` com a política `default-src 'self'`. Em modo headless não há
    como ver se o navegador bloqueou o ícone. A página abriu e funcionou normalmente, e como o ícone
    não aparece em captura, o efeito de um bloqueio seria só uma mensagem no console. Fica aberto.
-2. **Não exercitado**: a aba em segundo plano e depois à vista (`visibilitychange`). Em headless não há
+2. **Verificado depois, ver o item 14**: a aba em segundo plano e depois à vista (`visibilitychange`). Em headless não há
    aba em segundo plano. O `pollNow()` está coberto só pelo teste do `watcher`.
 3. **Confirmado** (parte do item 3): com o servidor travado por `kill -STOP`, a página mostrou o aviso e
    os blocos desatualizados, à vista na captura feita cerca de 5 s depois do travamento (não medi o
@@ -183,7 +183,7 @@ teste ficaram fora do repositório.
    porque o estado recomeça vazio). Servidor travado e liberado (`kill -CONT`): a faixa sumiu sozinha.
 6. **Confirmado** (passo 7, em parte): o servidor escuta só em `127.0.0.1` (`lsof`), as respostas têm os
    cabeçalhos de segurança, `Host` de fora dá `400` e `POST /state` dá `405` (`curl`).
-7. **Não exercitado**: duas abas ao mesmo tempo, só pela leitura do código; a aba Rede do navegador; a tentativa de abrir de outra
+7. **Verificado depois, ver os itens 12 a 17**: duas abas ao mesmo tempo, só pela leitura do código; a aba Rede do navegador; a tentativa de abrir de outra
    máquina; o passo 8 (Claude Code de verdade). Ficam para o seu teste manual.
 
 Achado que mudou o plano: `node --test tests/js` não funciona no Node 25 (e desde o Node 21), porque a
@@ -206,3 +206,29 @@ Complemento de 2026-12-26 (tarefa T035, da convergência):
     page's settings blocked the loading of a resource (img-src) at data:` por causa do ícone `data:,` (item 11,
     resultado 1). A página deixou de declarar o ícone, e o servidor responde `204` em `GET /favicon.ico`. Os
     testes de `test_web_files.py` cobrem as duas coisas.
+
+Verificação manual de 2026-12-26 (tarefa T036), feita com o usuário no Firefox, num servidor de teste com três
+projetos (porta 8799) e depois no servidor real. Os tempos foram medidos por percepção, com um sinal sonoro
+tocado no instante do evento, e não com cronômetro:
+
+12. **Confirmado**: duas abas abertas ao mesmo tempo mostraram o mesmo estado e as duas atualizaram.
+13. **Confirmado** (SC-002): a mudança de estado apareceu junto com o sinal, dentro dos 2 s. Os projetos que
+    não mudaram continuaram como estavam. Sem novos eventos, o projeto virou `sem sinal` sozinho no servidor
+    de teste (`silence_seconds = 10`).
+14. **Confirmado** (US2, cenário 4): com a aba em segundo plano, o estado atual apareceu em até 2 s depois da volta
+    à aba. Com `silence_seconds = 300`, para o estado não expirar durante o teste.
+15. **Confirmado** (SC-004 e SC-005): servidor parado, a faixa de conexão perdida apareceu em até 2 s (limite de
+    5 s). Servidor religado, a faixa sumiu em até 2 s (limite de 10 s), sem recarregar a página.
+16. **Confirmado**: a aba Rede só mostrou os arquivos da página e o `GET /state`, sem pedido para outro endereço.
+    Outra máquina: não testei de um aparelho de fora. Pelo IP da rede (`192.168.1.5`), a partir do próprio
+    computador, o `curl` saiu com o código 7 (conexão recusada), e o servidor escuta só em `127.0.0.1`.
+17. **Confirmado** (passo 8, com o Claude Code de verdade, no servidor real): o bloco acompanhou `trabalhando`
+    (azul) durante os comandos, `esperando você` (âmbar) enquanto havia uma pergunta aberta, e `parado` (verde)
+    quando o turno terminou, sempre igual à tabela do terminal. Com o servidor desligado, a chamada do hook
+    (`curl -m 2`) recusou a conexão em 16 ms, sem erro e sem demora para o Claude Code.
+
+Observação sem correção: ao fim do passo 8 o console do Firefox mostrou dois avisos de `Content-Security-Policy`
+sobre um estilo inline bloqueado em `<anonymous code>:51:18`. Os arquivos da página não têm `<style>`,
+`style=`, `cssText` nem `setAttribute` (`grep`), e o local `<anonymous code>` indica código injetado por fora
+(extensão ou ferramenta do navegador). A política de segurança fez o que devia ao bloquear. Para confirmar a
+origem, abrir a página numa janela privada, onde as extensões ficam desligadas.

@@ -1,4 +1,5 @@
 import json
+import os
 import signal
 import time
 from pathlib import Path
@@ -291,3 +292,74 @@ def test_no_function_writes_to_the_pty():
 
     for forbidden in ["os.write", ".write(", "send", "writer", "transport.write", "stdin.write"]:
         assert forbidden not in viewer, forbidden
+
+
+def process_is_gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def wait_until_gone(pid, seconds):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if process_is_gone(pid):
+            return True
+        time.sleep(0.05)
+    return process_is_gone(pid)
+
+
+@pytest.fixture
+def the_clients_of_the_test(fake_tmux_scenario):
+    yield
+    # só encerra o que o servidor abriu neste teste, pelo PID que o falso anotou
+    for client in fake_tmux_scenario.attached():
+        try:
+            os.kill(client["pid"], signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def test_closing_the_socket_ends_the_client_and_leaves_the_session(
+    terminal_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(terminal_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        (client,) = fake_tmux_scenario.attached()
+        started = time.monotonic()
+
+    assert wait_until_gone(client["pid"], 2)
+    assert time.monotonic() - started < 2
+    assert "api-dev" in [
+        s["name"] for s in json.loads(fake_tmux_scenario.path.read_text())["sessions"]
+    ]
+
+
+def test_closing_one_terminal_does_not_stop_the_other(
+    terminal_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(terminal_client) as first:
+        send_open(first)
+        read_ready_and_the_screen(first)
+        with connect(terminal_client) as second:
+            send_open(second, session="api-testes")
+            read_ready_and_the_screen(second)
+            by_name = {c["argv"][-1]: c for c in fake_tmux_scenario.attached()}
+        assert wait_until_gone(by_name["=api-testes"]["pid"], 2)
+        assert process_is_gone(by_name["=api-dev"]["pid"]) is False
+        first.send_text("x")  # fecha o primeiro com 1008 só para encerrar o teste
+
+
+def test_the_server_never_asks_tmux_to_kill_or_detach_anything(
+    terminal_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(terminal_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+
+    time.sleep(0.2)
+    words = {word for call in fake_tmux_scenario.calls() for word in call["argv"]}
+    assert not words & {"kill-session", "kill-server", "detach-client", "kill-window", "kill-pane"}

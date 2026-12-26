@@ -103,7 +103,7 @@ def attach_session(scenario, argv):
     for text in scenario.get("attach_output", []):
         shown = text.format(columns=columns, rows=rows, marker=scenario.get("marker", ""))
         os.write(1, shown.encode())
-    return wait_for_the_session_to_end(name)
+    return wait_for_the_session_to_end(name, stubborn=bool(scenario.get("ignore_sigterm")))
 
 
 def stop_after_logging_termination(number, frame):
@@ -111,14 +111,21 @@ def stop_after_logging_termination(number, frame):
     os._exit(0)
 
 
-def wait_for_the_session_to_end(name):
+# um cliente teimoso não sai nem quando o terminal some: só o kill o derruba
+def wait_for_the_session_to_end(name, stubborn=False):
     while True:
         try:
             ready, _, _ = select.select([0], [], [], POLL_SECONDS)
             received = os.read(0, 4096) if ready else b""
         except OSError:
+            if stubborn:
+                time.sleep(POLL_SECONDS)
+                continue
             return 0
         if ready and not received:
+            if stubborn:
+                time.sleep(POLL_SECONDS)
+                continue
             return 0
         if received:
             write_log({"event": "stdin", "pid": os.getpid(), "hex": received.hex()})

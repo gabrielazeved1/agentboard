@@ -1,3 +1,5 @@
+import os
+import signal
 import socket
 import threading
 import time
@@ -86,3 +88,68 @@ def test_a_first_message_over_2048_bytes_closes_with_1009(running_server):
             websocket.recv(timeout=5)
 
     assert closed.value.rcvd.code == 1009
+
+
+def process_is_gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def wait_until_gone(pid, seconds):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if process_is_gone(pid):
+            return True
+        time.sleep(0.05)
+    return process_is_gone(pid)
+
+
+def test_a_client_that_ignores_sigterm_is_killed_within_three_seconds(
+    running_server, fake_tmux_scenario
+):
+    port = running_server
+    fake_tmux_scenario.update(ignore_sigterm=True)
+    with connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5) as websocket:
+        websocket.send(OPEN)
+        received = b""
+        while b"tamanho " not in received:
+            frame = websocket.recv(timeout=5)
+            if isinstance(frame, bytes):
+                received += frame
+        (client,) = fake_tmux_scenario.attached()
+        started = time.monotonic()
+    try:
+        assert wait_until_gone(client["pid"], 3)
+        assert time.monotonic() - started < 3.5
+        # o cliente teimoso ignorou o pedido educado, então só o kill o encerrou
+        assert fake_tmux_scenario.attached()[0]["terminated"] is False
+    finally:
+        if not process_is_gone(client["pid"]):
+            os.kill(client["pid"], signal.SIGKILL)
+
+
+def test_a_connection_dropped_without_a_clean_close_also_ends_the_client(
+    running_server, fake_tmux_scenario
+):
+    port = running_server
+    with connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5) as websocket:
+        websocket.send(OPEN)
+        received = b""
+        while b"tamanho " not in received:
+            frame = websocket.recv(timeout=5)
+            if isinstance(frame, bytes):
+                received += frame
+        (client,) = fake_tmux_scenario.attached()
+
+        # derruba o TCP sem a mensagem de fechamento do websocket, como um navegador que some
+        websocket.socket.shutdown(socket.SHUT_RDWR)
+        websocket.socket.close()
+
+    try:
+        assert wait_until_gone(client["pid"], 3)
+    finally:
+        if not process_is_gone(client["pid"]):
+            os.kill(client["pid"], signal.SIGKILL)

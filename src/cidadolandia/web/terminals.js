@@ -13,6 +13,9 @@ export const MESSAGES = {
   tokenHelp: "Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token.",
   blocked:
     "O navegador bloqueou a abertura da aba. Permita pop-ups para este endereço e clique de novo.",
+  noSession:
+    "Este projeto não tem sessão do tmux. Para abrir uma, abra um terminal na pasta do projeto e rode: tmux new-session -s nome-da-sessão",
+  tmuxOld: "A visualização precisa do tmux 3.2 ou mais novo.",
 };
 
 // aceita o token puro ou o link inteiro que o servidor mostra, com espaços em volta
@@ -30,14 +33,25 @@ export function parseTokenInput(text) {
 }
 
 // qualquer outra resposta (queda, erro do servidor) deixa o quadro como está: o aviso de conexão é o da tela
-export function nextPanelMode({ enabled, token, response }) {
+// com a resposta da lista (`answer`), o modo diz o que mostrar: as sessões, o aviso de que não há
+// nenhuma ou o de tmux antigo. sem ela, 200 só diz que a lista chegou
+export function nextPanelMode({ enabled, token, response, answer }) {
   if (!enabled) {
     return "disabled";
   }
   if (!token || response === 401) {
     return "needs-token";
   }
-  return response === 200 ? "ready" : "pending";
+  if (response !== 200) {
+    return "pending";
+  }
+  if (answer === undefined) {
+    return "ready";
+  }
+  if (answer.tmux === "old") {
+    return "tmux-old";
+  }
+  return answer.sessions.length === 0 ? "no-session" : "sessions";
 }
 
 // um botão por sessão, na ordem que o servidor mandou
@@ -191,12 +205,21 @@ export function createTerminalPanel({
     if (mine !== attempt) {
       return;
     }
-    const mode = nextPanelMode({ enabled: true, token, response: answer.status });
+    const mode = nextPanelMode({
+      enabled: true,
+      token,
+      response: answer.status,
+      answer: answer.data ?? undefined,
+    });
     if (mode === "needs-token") {
       token = null;
       stopSessionsWatcher();
       showTokenForm(true);
-    } else if (mode === "ready") {
+    } else if (mode === "no-session" || mode === "tmux-old") {
+      // a consulta continua: o botão aparece sozinho quando uma sessão nascer
+      clearSessions();
+      showMessage(mode === "tmux-old" ? MESSAGES.tmuxOld : MESSAGES.noSession);
+    } else if (mode === "sessions") {
       const sessions = answer.data.sessions;
       plan = planSessionButtons(plan, sessions);
       showSessions();

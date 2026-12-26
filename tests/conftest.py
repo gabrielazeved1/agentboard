@@ -7,10 +7,14 @@ from fastapi.testclient import TestClient
 
 from cidadolandia.api import create_app
 from cidadolandia.config import Config, Project
+from cidadolandia.terminals import TerminalAccess
+from cidadolandia.tmux import Tmux
 from cidadolandia.tracker import Tracker
 
 EVENTS_DIR = Path(__file__).parent / "fixtures" / "events"
 FAKE_TMUX = Path(__file__).parent / "fake_tmux.py"
+TERMINAL_TOKEN = "token-de-teste-" + "x" * 28
+LOCAL_ORIGINS = frozenset({"http://127.0.0.1:8765", "http://localhost:8765"})
 
 
 def load_event(name, **overrides):
@@ -123,3 +127,22 @@ def fake_tmux(tmp_path, fake_tmux_scenario):
     )
     executable.chmod(0o755)
     return executable
+
+
+@pytest.fixture
+def terminal_access():
+    return TerminalAccess(enabled=True, token=TERMINAL_TOKEN, allowed_origins=LOCAL_ORIGINS)
+
+
+@pytest.fixture
+def make_terminal_client(config, tracker):
+    def make(access, tmux):
+        app = create_app(config, tracker, write=lambda text: None, access=access, tmux=tmux)
+        return TestClient(app, base_url="http://127.0.0.1")
+
+    return make
+
+
+@pytest.fixture
+def terminal_client(make_terminal_client, terminal_access, fake_tmux):
+    return make_terminal_client(terminal_access, Tmux(str(fake_tmux)))

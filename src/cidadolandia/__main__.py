@@ -1,14 +1,23 @@
 import argparse
+import asyncio
 import sys
 
 import uvicorn
 
 from cidadolandia.api import create_app
 from cidadolandia.config import ConfigError, load_config
+from cidadolandia.terminals import TerminalAccess
+from cidadolandia.tmux import Tmux
 from cidadolandia.tracker import Tracker
 
 # o endereço não é configurável: o servidor só aceita conexões da própria máquina
 LOOPBACK_HOST = "127.0.0.1"
+# a primeira mensagem do navegador cabe em 1 KiB: o dobro disso é recusado antes de chegar ao código
+WEBSOCKET_MAX_BYTES = 2048
+TMUX_NOTICES = {
+    "missing": "tmux não encontrado",
+    "old": "tmux 3.2 ou mais novo é necessário",
+}
 
 
 def build_server_config(config, app):
@@ -18,12 +27,28 @@ def build_server_config(config, app):
         port=config.port,
         log_level="warning",
         access_log=False,
+        ws_max_size=WEBSOCKET_MAX_BYTES,
     )
 
 
-def main(argv=None):
+# o link com o token só aparece na tela do terminal onde o servidor foi iniciado
+def build_notice(access, port, tmux_status):
+    lines = [
+        f"Terminais ao vivo ligados. Abra: http://{LOOPBACK_HOST}:{port}/#token={access.token}"
+    ]
+    if tmux_status in TMUX_NOTICES:
+        lines.append(TMUX_NOTICES[tmux_status])
+    return "\n".join(lines)
+
+
+def main(argv=None, tmux=None):
     parser = argparse.ArgumentParser(prog="cidadolandia")
     parser.add_argument("--config", default="cidadolandia.toml", help="arquivo de configuração")
+    parser.add_argument(
+        "--view-terminals",
+        action="store_true",
+        help="mostra, só para leitura, o terminal das sessões do tmux de cada projeto",
+    )
     args = parser.parse_args(argv)
     try:
         config = load_config(args.config)
@@ -31,7 +56,12 @@ def main(argv=None):
         print(f"erro: {error}", file=sys.stderr)
         return 1
     tracker = Tracker([project.name for project in config.projects], config.silence_seconds)
-    app = create_app(config, tracker)
+    tmux = tmux or Tmux.find()
+    access, notice = TerminalAccess.disabled(), None
+    if args.view_terminals:
+        access = TerminalAccess.enabled_for(config.port)
+        notice = build_notice(access, config.port, asyncio.run(tmux.status()))
+    app = create_app(config, tracker, access=access, tmux=tmux, notice=notice)
     uvicorn.Server(build_server_config(config, app)).run()
     return 0
 

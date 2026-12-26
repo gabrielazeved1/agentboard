@@ -14,12 +14,17 @@ const STATE_TEXTS = {
   live: "Ao vivo",
   stale: "Desatualizado",
   ended: "Encerrada",
+  refused: "Recusada",
   "needs-token": "Conectando…",
 };
+
+// 4403: a visualização foi desligada, 4404: a sessão acabou. o resto é um pedido que o servidor não aceita
+const REFUSAL_MESSAGES = { 4403: MESSAGES.disabled, 4404: MESSAGES.sessionGone };
 
 const container = document.getElementById("terminal");
 const stateLabel = document.getElementById("terminal-state");
 const nameLabel = document.getElementById("terminal-name");
+const banner = document.getElementById("connection-banner");
 const message = document.getElementById("terminal-message");
 const form = document.getElementById("token-form");
 const tokenInput = document.getElementById("token-input");
@@ -35,6 +40,8 @@ function setState(state) {
   current.state = state;
   document.body.dataset.state = state;
   stateLabel.textContent = STATE_TEXTS[state];
+  // na aba de tela cheia a queda também aparece como aviso. no quadro, quem avisa é a página principal
+  banner.hidden = !(state === "stale" && document.body.dataset.mode === "full");
 }
 
 // o endereço da aba nunca mostra o token: ele é lido do fragmento e sai de lá na hora
@@ -76,8 +83,22 @@ function showTokenForm(failed) {
   tokenError.hidden = !failed;
 }
 
+// o servidor não aceitou o token (ele foi reiniciado): pede o novo e reconecta, sem pedir em queda simples
+function askForTheTokenAgain() {
+  token = null;
+  setState("needs-token");
+  showTokenForm(true);
+}
+
+function showRefusal(code) {
+  message.textContent = REFUSAL_MESSAGES[code] ?? MESSAGES.refused;
+  message.hidden = false;
+}
+
 function connect() {
   form.hidden = true;
+  message.hidden = true;
+  socket?.stop();
   socket = openTerminalSocket({
     url: socketUrl(window.location),
     project: current.project,
@@ -91,6 +112,8 @@ function connect() {
     },
     onEnded: () => setState("ended"),
     onState: setState,
+    onTokenRejected: askForTheTokenAgain,
+    onRefused: showRefusal,
   });
 }
 

@@ -16,6 +16,8 @@ export const MESSAGES = {
   noSession:
     "Este projeto não tem sessão do tmux. Para abrir uma, abra um terminal na pasta do projeto e rode: tmux new-session -s nome-da-sessão",
   tmuxOld: "A visualização precisa do tmux 3.2 ou mais novo.",
+  sessionGone: "Esta sessão do tmux não existe mais. Escolha outra ou reabra a pasta.",
+  refused: "O servidor recusou o pedido deste terminal. Recarregue a página.",
 };
 
 // aceita o token puro ou o link inteiro que o servidor mostra, com espaços em volta
@@ -55,8 +57,14 @@ export function nextPanelMode({ enabled, token, response, answer }) {
 }
 
 // um botão por sessão, na ordem que o servidor mandou
-export function planSessionButtons(previous, sessions) {
-  return sessions.map((session) => ({ name: session.name, state: "live" }));
+// um botão por sessão da lista, na ordem do servidor. a sessão que estou vendo e some da lista fica
+// ali como "encerrada", com o último conteúdo, até eu escolher outra. as outras que somem saem
+export function planSessionButtons(previous, sessions, chosen = null) {
+  const live = sessions.map((session) => ({ name: session.name, state: "live" }));
+  const ended = previous
+    .filter((planned) => planned.name === chosen && !sessions.some((s) => s.name === chosen))
+    .map((planned) => ({ name: planned.name, state: "ended" }));
+  return [...live, ...ended];
 }
 
 // a sessão escolhida não muda quando entra outra: só a primeira é escolhida sozinha
@@ -160,7 +168,8 @@ export function createTerminalPanel({
       return;
     }
     chosen = name;
-    markPressedButton();
+    plan = plan.filter((planned) => planned.state === "live" || planned.name === chosen);
+    showButtons(plan);
     showChosenSession();
   }
 
@@ -173,25 +182,31 @@ export function createTerminalPanel({
   function createButton(name) {
     const item = elements.buttonTemplate.content.firstElementChild.cloneNode(true);
     const button = item.querySelector("button");
-    button.textContent = name;
     button.addEventListener("click", () => choose(name));
     return { item, button };
+  }
+
+  // a marca de encerrada vai no texto e num atributo, então não depende só da cor
+  function labelOf(planned) {
+    return planned.state === "ended" ? `${planned.name}, encerrada` : planned.name;
   }
 
   // só mexe no que mudou: o botão que tem o foco nunca é recriado
   function showButtons(next) {
     for (const [name, entry] of buttons) {
-      if (!next.some((wanted) => wanted.name === name)) {
+      if (!next.some((planned) => planned.name === name)) {
         entry.item.remove();
         buttons.delete(name);
       }
     }
     let cursor = elements.buttons.firstElementChild;
-    for (const { name } of next) {
-      if (!buttons.has(name)) {
-        buttons.set(name, createButton(name));
+    for (const planned of next) {
+      if (!buttons.has(planned.name)) {
+        buttons.set(planned.name, createButton(planned.name));
       }
-      const { item } = buttons.get(name);
+      const { item, button } = buttons.get(planned.name);
+      button.textContent = labelOf(planned);
+      button.setAttribute("data-state", planned.state);
       if (item === cursor) {
         cursor = cursor.nextElementSibling;
       } else {
@@ -215,17 +230,25 @@ export function createTerminalPanel({
       token = null;
       stopSessionsWatcher();
       showTokenForm(true);
-    } else if (mode === "no-session" || mode === "tmux-old") {
-      // a consulta continua: o botão aparece sozinho quando uma sessão nascer
+    } else if (mode === "tmux-old") {
       clearSessions();
-      showMessage(mode === "tmux-old" ? MESSAGES.tmuxOld : MESSAGES.noSession);
-    } else if (mode === "sessions") {
-      const sessions = answer.data.sessions;
-      plan = planSessionButtons(plan, sessions);
-      showSessions();
-      showButtons(plan);
-      choose(chooseSession(sessions, chosen));
+      showMessage(MESSAGES.tmuxOld);
+    } else if (mode === "no-session" || mode === "sessions") {
+      showSessionsOrExplanation(answer.data.sessions);
     }
+  }
+
+  // a consulta continua nos dois casos: o botão aparece sozinho quando uma sessão nascer
+  function showSessionsOrExplanation(sessions) {
+    plan = planSessionButtons(plan, sessions, chosen);
+    if (plan.length === 0) {
+      clearSessions();
+      showMessage(MESSAGES.noSession);
+      return;
+    }
+    showSessions();
+    showButtons(plan);
+    choose(chooseSession(sessions, chosen));
   }
 
   function watchSessions(project, mine, signal) {

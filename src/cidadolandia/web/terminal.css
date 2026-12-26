@@ -33,17 +33,27 @@ body {
   border-radius: 999px;
 }
 
-/* desatualizado e encerrado: borda tracejada e tarja, sem nenhuma cor de estado de projeto */
-body[data-state="stale"] #terminal-state,
-body[data-state="ended"] #terminal-state {
+/* desatualizado é tracejado e encerrado é duplo, e o texto de cada um é outro: nada depende da cor,
+   e nenhuma cor de estado de projeto é usada */
+body[data-state="stale"] #terminal-state {
   border-style: dashed;
   background: #e5e7eb;
 }
 
-body[data-state="stale"] #terminal,
-body[data-state="ended"] #terminal {
+body[data-state="ended"] #terminal-state {
+  border-style: double;
+  border-width: 3px;
+  background: #e5e7eb;
+}
+
+body[data-state="stale"] #terminal {
   outline: 2px dashed #e5e7eb;
   outline-offset: -2px;
+}
+
+body[data-state="ended"] #terminal {
+  outline: 4px double #e5e7eb;
+  outline-offset: -4px;
 }
 
 #terminal-message {

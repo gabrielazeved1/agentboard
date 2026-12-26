@@ -206,6 +206,12 @@ body[data-connection="lost"] .folder {
   outline: 2px dashed #6b7280;
 }
 
+/* sem conexão, o quadro também fica tracejado: o terminal dentro dele já mostra o último conteúdo */
+body[data-connection="lost"] #terminal-panel {
+  border-style: dashed;
+  border-color: #6b7280;
+}
+
 body[data-connection="lost"] #counts {
   outline: 2px dashed #6b7280;
   outline-offset: 4px;
@@ -337,4 +343,9 @@ body[data-connection="lost"] .stale-tag {
   color: #ffffff;
   font-weight: 700;
   text-decoration: underline;
+}
+
+#session-buttons button[data-state="ended"] {
+  border-style: dashed;
+  font-style: italic;
 }

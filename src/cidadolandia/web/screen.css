@@ -150,6 +150,16 @@ h1 {
   fill: currentColor;
 }
 
+/* quem espera por você se destaca pela borda grossa e pelo selo escuro: sem cor, sem movimento, no mesmo lugar */
+.folder[data-state="waiting"] {
+  border-width: 4px;
+}
+
+.folder[data-state="waiting"] .badge {
+  background: #111827;
+  color: #ffffff;
+}
+
 /* com a conexão perdida a pasta ganha contorno tracejado, que nenhum estado tem */
 body[data-connection="lost"] .folder {
   border-style: dashed;

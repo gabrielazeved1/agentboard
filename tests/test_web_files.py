@@ -356,6 +356,21 @@ def test_the_folder_color_never_depends_on_the_state():
             assert "background" not in body, selector
 
 
+def test_the_waiting_folder_is_highlighted_without_using_color_alone_or_motion():
+    base = css_rule_for(".folder")
+    folder = css_rule_for('.folder[data-state="waiting"]')
+    badge = css_rule_for('.folder[data-state="waiting"] .badge')
+
+    assert declared(base, "border").startswith("1px solid")
+    assert declared(folder, "border-width") == "4px"
+    assert contrast_ratio(declared(badge, "color"), declared(badge, "background")) >= (
+        MIN_TEXT_CONTRAST
+    )
+    assert declared(badge, "background") != declared(css_rule_for(".badge"), "background")
+    for word in ["animation", "transition"]:
+        assert word not in folder + badge
+
+
 def test_the_main_script_builds_the_structure_of_the_contract():
     main = read_web_file("main.js")
 

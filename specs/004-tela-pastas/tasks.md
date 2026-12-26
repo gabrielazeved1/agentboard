@@ -110,12 +110,12 @@ description: "Lista de tarefas: tela de pastas"
 
 ### Tests for User Story 3 (escrever antes, devem falhar) ⚠️
 
-- [ ] T023 [US3] Em `tests/test_web_files.py`, acrescentar `test_the_waiting_folder_is_highlighted_without_using_color_alone_or_motion`: a regra de `.folder[data-state="waiting"]` tem `border-width` de 4 px e as demais pastas 1 px, a regra do `.badge` de `waiting` inverte o fundo (`#111827`) e o texto (`#ffffff`) com contraste ≥ 7, e nenhuma dessas regras tem `animation` nem `transition`. Em `tests/js/state.test.js`, o teste existente "planUpdate updates only the block whose state changed" já prova que a ordem não muda quando um projeto passa para `waiting`; conferir que ele continua cobrindo a ordem e, se não, acrescentar um caso com três projetos. Rodar e ver falhar o novo.
+- [X] T023 [US3] Em `tests/test_web_files.py`, acrescentar `test_the_waiting_folder_is_highlighted_without_using_color_alone_or_motion`: a regra de `.folder[data-state="waiting"]` tem `border-width` de 4 px e as demais pastas 1 px, a regra do `.badge` de `waiting` inverte o fundo (`#111827`) e o texto (`#ffffff`) com contraste ≥ 7, e nenhuma dessas regras tem `animation` nem `transition`. Em `tests/js/state.test.js`, o teste existente "planUpdate updates only the block whose state changed" já prova que a ordem não muda quando um projeto passa para `waiting`; conferir que ele continua cobrindo a ordem e, se não, acrescentar um caso com três projetos. Rodar e ver falhar o novo.
 
 ### Implementation for User Story 3
 
-- [ ] T024 [US3] Em `src/cidadolandia/web/screen.css`, acrescentar o destaque: `.folder[data-state="waiting"]` com borda de 4 px sólida em `#111827` e `.folder[data-state="waiting"] .badge` invertido (`#111827` e `#ffffff`). Nenhuma mudança no `main.js`, porque o `data-state` já é escrito e o destaque some sozinho quando ele muda. Fazer T023 passar.
-- [ ] T025 [US3] Rodar `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e `.venv/bin/ruff format --check .`. Esperado: tudo passa. Mostrar o resultado.
+- [X] T024 [US3] Em `src/cidadolandia/web/screen.css`, acrescentar o destaque: `.folder[data-state="waiting"]` com borda de 4 px sólida em `#111827` e `.folder[data-state="waiting"] .badge` invertido (`#111827` e `#ffffff`). Nenhuma mudança no `main.js`, porque o `data-state` já é escrito e o destaque some sozinho quando ele muda. Fazer T023 passar.
+- [X] T025 [US3] Rodar `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e `.venv/bin/ruff format --check .`. Esperado: tudo passa. Mostrar o resultado.
 
 **Checkpoint**: as três histórias P1 estão prontas. Commit sugerido: `feat: destaca a pasta de quem espera`.
 

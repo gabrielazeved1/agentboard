@@ -91,7 +91,8 @@ tests/
 ├── test_web_files.py     # muda: testes da cidade viram testes da pasta
 ├── test_image_licenses.py  # muda: sai o que depende das imagens da cidade
 ├── test_package_data.py  # muda: sai o teste da pasta img
-├── test_privacy.py       # muda: sai o pedido às imagens
+├── test_privacy.py       # muda: sai o pedido às imagens; o teste de pasta da máquina passa a olhar web/
+├── test_state_endpoint.py  # muda: os testes de imagem servida viram testes dos arquivos que sobraram
 ├── test_art_build.py     # removido
 ├── test_city_images.py   # removido
 ├── test_png_reader.py    # removido

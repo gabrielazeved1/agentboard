@@ -94,7 +94,7 @@ Cada pasta montada pelo `main.js`, a partir do `<template>`, leva estes atributo
 | --- | --- | --- |
 | `working` | trabalhando | triângulo de "tocar" |
 | `waiting` | esperando você | balão com exclamação |
-| `stopped` | parado | quadrado cheio |
+| `stopped` | parado | duas barras verticais (pausa) |
 | `no_signal` | sem sinal | círculo com risco diagonal |
 | `unknown` | desconhecido | interrogação |
 
@@ -131,7 +131,9 @@ Cada pasta montada pelo `main.js`, a partir do `<template>`, leva estes atributo
 - Se o navegador não deixar ler ou gravar, ou se o valor for inválido, a tela segue igual, com as cores
   calculadas só pelo nome, e não mostra erro.
 - O servidor não recebe nem guarda o mapa. Nenhum pedido novo existe por causa dele.
-- Só `colors.js` e `main.js` tocam no armazenamento, e só com `getItem` e `setItem` na chave acima.
+- Só o `main.js` abre o `localStorage` (`window.localStorage`, dentro de `try`) e o entrega ao `colors.js`, que só
+  chama `getItem` e `setItem` na chave acima, cada um dentro de `try`. Se o navegador devolver `null` no lugar do
+  armazenamento, a tela segue só com as cores do nome.
 
 ## A faixa de contagem (`#counts`)
 
@@ -141,6 +143,9 @@ Cada pasta montada pelo `main.js`, a partir do `<template>`, leva estes atributo
   deles é o total de projetos.
 - Os textos dos itens são os mesmos de `display.LABELS` do servidor (um teste confere).
 - Com a conexão perdida, a faixa ganha o contorno tracejado de "desatualizado", como as pastas.
+- O atributo `hidden` vale mais que o `display` de `#counts` e `.count`: o CSS tem `[hidden] { display: none
+  !important; }`, com teste. Sem isso a faixa aparecia antes da primeira resposta e o item "desconhecido" aparecia
+  com `0`.
 
 ## Conexão perdida
 
@@ -149,7 +154,9 @@ Com `body[data-connection="lost"]`:
 - o aviso `#connection-banner` aparece e fica à vista sem rolar (como na 002);
 - cada pasta e a faixa de contagem ficam com contorno tracejado, e a palavra `desatualizado` (`.stale-tag`)
   aparece em cada pasta. Nenhum estado usa contorno tracejado;
-- as pastas ficam como estavam, sem sumir nem mudar de cor.
+- as pastas ficam como estavam, sem sumir nem mudar de cor;
+- o anel de foco continua à vista (`body[data-connection="lost"] .folder:focus-visible`), porque o contorno
+  tracejado das pastas usa a mesma propriedade `outline` e, sem essa regra, o esconderia.
 
 ## O que muda em relação à cidade (003)
 

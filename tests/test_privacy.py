@@ -1,8 +1,10 @@
+import getpass
 import logging
 
 import pytest
 from conftest import EVENTS_DIR, load_event
 from fastapi.testclient import TestClient
+from test_city_images import EXPECTED_IMAGES
 
 from cidadolandia.api import create_app
 from cidadolandia.config import Config, Project
@@ -57,6 +59,7 @@ def test_the_state_and_the_page_never_show_the_marker_or_the_project_folder(
     app = create_app(config, tracker, write=lambda text: None)
     cwd = str(project_dir if registered else "/pasta/de/fora")
     paths = ["/state", "/", "/screen.css", "/state.js", "/watcher.js", "/main.js"]
+    image_paths = [f"/img/{name}" for name in sorted(EXPECTED_IMAGES)]
     answers = []
 
     with caplog.at_level(logging.DEBUG), TestClient(app, base_url="http://127.0.0.1") as client:
@@ -67,7 +70,11 @@ def test_the_state_and_the_page_never_show_the_marker_or_the_project_folder(
             answers.append(response.text)
             answers.append(str(response.headers))
         state = client.get("/state").json()
+        images = [client.get(path).content for path in image_paths]
 
+    for data in images:
+        assert MARCADOR.encode() not in data
+        assert str(project_dir).encode() not in data
     for text in [*answers, caplog.text, *capsys.readouterr()]:
         assert MARCADOR not in text
         assert str(project_dir) not in text
@@ -75,3 +82,16 @@ def test_the_state_and_the_page_never_show_the_marker_or_the_project_folder(
     assert set(state) == {"projects"}
     for project in state["projects"]:
         assert set(project) == {"name", "state", "label"}
+
+
+def test_the_images_carry_no_folder_of_the_machine_or_user_name():
+    from test_city_images import IMAGES_DIR
+
+    user = getpass.getuser()
+    forbidden = [b"/Users/", b"/home/", b"C:\\Users"]
+    if len(user) >= 4:
+        forbidden.append(user.encode())
+    for name in sorted(EXPECTED_IMAGES):
+        data = (IMAGES_DIR / name).read_bytes()
+        for text in forbidden:
+            assert text not in data, f"{text!r} em {name}"

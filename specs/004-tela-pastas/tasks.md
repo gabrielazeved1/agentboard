@@ -91,12 +91,12 @@ description: "Lista de tarefas: tela de pastas"
 
 ### Tests for User Story 2 (escrever antes, devem falhar) ⚠️
 
-- [ ] T020 [US2] Em `tests/test_web_files.py`, acrescentar `test_the_badge_is_the_same_for_every_folder_color` (nenhuma regra com `data-color` define `background`, `color` ou `border` do `.badge`, `.sheet` ou `.folder-name`) e `test_the_badge_text_is_legible_on_the_sheet` (contraste ≥ 7 do texto do `.badge` com o fundo da `.sheet`, lidos do CSS). Em `tests/js/state.test.js`, conferir que já existe um teste de `planUpdate` com estado desconhecido virando `{ state: "unknown", label: "desconhecido" }` e outro para `no_signal`; se faltar algum, acrescentar. Rodar e ver falhar o que for novo.
+- [X] T020 [US2] Em `tests/test_web_files.py`, acrescentar `test_the_badge_is_the_same_for_every_folder_color` (nenhuma regra com `data-color` define `background`, `color` ou `border` do `.badge`, `.sheet` ou `.folder-name`) e `test_the_badge_text_is_legible_on_the_sheet` (contraste ≥ 7 do texto do `.badge` com o fundo da `.sheet`, lidos do CSS). Em `tests/js/state.test.js`, conferir que já existe um teste de `planUpdate` com estado desconhecido virando `{ state: "unknown", label: "desconhecido" }` e outro para `no_signal`; se faltar algum, acrescentar. Rodar e ver falhar o que for novo.
 
 ### Implementation for User Story 2
 
-- [ ] T021 [US2] Em `src/cidadolandia/web/screen.css`, fechar o selo: `.badge` com borda e texto `#111827` sobre a folha branca, ícone em `currentColor`, igual em todas as pastas (nada do selo depende de `data-color`). Conferir no `main.js` que o texto do selo vem do `label` do servidor e, para `unknown`, de "desconhecido", e que o `<use>` leva `#icon-<estado>` para os cinco estados. Fazer T020 passar.
-- [ ] T022 [US2] Rodar `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e `.venv/bin/ruff format --check .`. Esperado: tudo passa. Mostrar o resultado.
+- [X] T021 [US2] Em `src/cidadolandia/web/screen.css`, fechar o selo: `.badge` com borda e texto `#111827` sobre a folha branca, ícone em `currentColor`, igual em todas as pastas (nada do selo depende de `data-color`). Conferir no `main.js` que o texto do selo vem do `label` do servidor e, para `unknown`, de "desconhecido", e que o `<use>` leva `#icon-<estado>` para os cinco estados. Fazer T020 passar.
+- [X] T022 [US2] Rodar `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e `.venv/bin/ruff format --check .`. Esperado: tudo passa. Mostrar o resultado.
 
 **Checkpoint**: a história funciona sozinha. A verificação em tons de cinza no navegador fica para a fase 8. Commit sugerido: `feat: deixa o selo igual em toda pasta`.
 

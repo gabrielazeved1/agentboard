@@ -331,3 +331,11 @@ test("assignColors does not change the saved map it receives", () => {
 
   assert.deepEqual([...saved], [["api", 3]]);
 });
+
+test("planUpdate keeps the no_signal state as it is and does not turn it into unknown", () => {
+  const silent = { name: "api", state: "no_signal", label: "sem sinal" };
+
+  const plan = planUpdate([], [silent]);
+
+  assert.deepEqual(plan.create, [silent]);
+});

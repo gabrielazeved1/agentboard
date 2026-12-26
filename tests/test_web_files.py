@@ -336,6 +336,17 @@ def test_the_palette_has_12_colors_that_stand_out_from_the_page_and_from_each_ot
         assert distance >= MIN_COLOR_DISTANCE, (first, second, distance)
 
 
+def test_the_badge_is_the_same_for_every_folder_color():
+    css = read_web_file("screen.css")
+
+    rules = re.findall(r"(?m)^([^{}\n]*\[data-color=[^{}]*)\{([^}]*)\}", css)
+    assert len(rules) == PALETTE_SIZE
+    for selector, body in rules:
+        # a cor do projeto só define a variável do corpo e da aba, e nada do selo nem da folha
+        assert selector.strip().endswith("]"), selector
+        assert re.findall(r"([-\w]+):", body) == ["--folder"], selector
+
+
 def test_the_folder_color_never_depends_on_the_state():
     css = read_web_file("screen.css")
 

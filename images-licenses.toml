@@ -48,3 +48,10 @@ author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
 source = "desenho original feito para este projeto, grade em art/unknown.txt"
 license = "CC0-1.0"
 notes = "feito com apoio de ia"
+
+[[image]]
+file = "stale.png"
+author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
+source = "desenho original feito para este projeto, grade em art/stale.txt"
+license = "CC0-1.0"
+notes = "feito com apoio de ia"

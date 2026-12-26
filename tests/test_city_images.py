@@ -13,6 +13,7 @@ EXPECTED_IMAGES = {
     "stopped.png": (48, 48),
     "no_signal.png": (48, 48),
     "unknown.png": (48, 48),
+    "stale.png": (48, 48),
     "ground.png": (48, 8),
     "skyline.png": (96, 32),
 }

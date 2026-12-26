@@ -287,3 +287,27 @@ def test_the_main_script_builds_the_structure_of_the_contract():
         "aria-hidden",
     ]:
         assert piece in main, piece
+
+
+def test_the_stale_art_has_its_own_image_that_exists_and_is_not_a_state_image():
+    rule = css_rule_for(".art-stale")
+
+    assert 'background-image: url("img/stale.png")' in rule
+    assert (WEB_DIR / "img" / "stale.png").is_file()
+    for state in STATES_WITH_ART:
+        assert "stale.png" not in css_rule_for(f'[data-state="{state}"] .art-state')
+
+
+def test_with_a_lost_connection_the_stale_art_replaces_the_state_art():
+    assert "visibility: hidden" in css_rule_for(".art-stale")
+    assert "visibility: visible" in css_rule_for('body[data-connection="lost"] .art-stale')
+    assert "visibility: hidden" in css_rule_for('body[data-connection="lost"] .art-state')
+
+
+def test_the_hidden_art_layer_is_never_display_none_so_the_image_is_already_loaded():
+    # com o servidor fora do ar a imagem de desatualizado não poderia mais ser baixada
+    css = read_web_file("screen.css")
+    for selector in [".art", ".art-state", ".art-stale"]:
+        assert "display: none" not in css_rule_for(selector), selector
+    for match in re.finditer(r"([^{}]*\.art[^{}]*)\{([^}]*)\}", css):
+        assert "display: none" not in match.group(2), match.group(1).strip()

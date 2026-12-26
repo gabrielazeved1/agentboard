@@ -88,18 +88,33 @@ def test_state_and_events_answers_carry_the_security_headers(client, api_dir):
             assert answer.headers[name] == value
 
 
-def test_a_failure_building_the_state_answers_500_and_does_not_affect_events(
-    config, tracker, api_dir
-):
+def client_whose_state_fails(config, tracker):
     def broken():
         raise RuntimeError("falha de teste")
 
     tracker.project_states = broken
     app = create_app(config, tracker, write=lambda text: None)
-    client = TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False)
+    return TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False)
+
+
+def test_a_failure_building_the_state_answers_500_and_does_not_affect_events(
+    config, tracker, api_dir
+):
+    client = client_whose_state_fails(config, tracker)
 
     assert client.get("/state").status_code == 500
     assert post_event(client, "user_prompt_submit", cwd=str(api_dir)).status_code == 204
+
+
+def test_the_500_answer_carries_the_security_headers_and_a_generic_body(config, tracker):
+    client = client_whose_state_fails(config, tracker)
+
+    response = client.get("/state")
+
+    assert response.status_code == 500
+    assert response.text == "Internal Server Error"
+    for name, value in SECURITY_HEADERS.items():
+        assert response.headers[name] == value
 
 
 def test_state_has_no_cors_so_another_origin_cannot_read_it(client):

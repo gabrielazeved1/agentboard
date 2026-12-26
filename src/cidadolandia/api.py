@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
@@ -55,6 +55,12 @@ def create_app(config, tracker, write=write_to_terminal):
     @app.exception_handler(RequestValidationError)
     async def reject_invalid_event(request, error):
         return JSONResponse(status_code=422, content={"detail": "evento inválido"})
+
+    # o erro inesperado é tratado pelo middleware de fora, que não passa pelo de cabeçalhos acima.
+    # ele continua sendo registrado pelo servidor, só a resposta ganha os cabeçalhos
+    @app.exception_handler(Exception)
+    async def answer_unexpected_error(request, error):
+        return PlainTextResponse("Internal Server Error", status_code=500, headers=SECURITY_HEADERS)
 
     # resposta vazia: um corpo json seria lido pelo claude code como decisão do hook
     @app.post("/events", status_code=204)

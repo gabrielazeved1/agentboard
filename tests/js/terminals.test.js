@@ -192,7 +192,7 @@ const NAMES = [
   "fullscreen",
 ];
 
-function fakePanel({ enabled = true, hash = "", sessionsStatus = 200, sessions = [] } = {}) {
+function fakePanel({ enabled = true, hash = "", sessionsStatus = 200, sessions = SESSIONS } = {}) {
   const elements = Object.fromEntries(NAMES.map((name) => [name, fakeElement()]));
   elements.buttons = new FakeNode("ul");
   elements.frame = fakeElement();
@@ -337,7 +337,7 @@ test("an old answer never overwrites the panel of the project opened later", asy
       if (project === "api") {
         release = () => resolve({ status: 401, data: null });
       } else {
-        resolve({ status: 200, data: { tmux: "ok", sessions: [] } });
+        resolve({ status: 200, data: { tmux: "ok", sessions: SESSIONS } });
       }
     });
   const panel = createTerminalPanel(fake.options);
@@ -655,4 +655,92 @@ test("the blanked frame no longer carries the token in its address", async () =>
   fake.elements.close.dispatch("click");
 
   assert.equal(fake.elements.frame.getAttribute("src").includes(TOKEN), false);
+});
+
+const NO_SESSION_TEXT =
+  "Este projeto não tem sessão do tmux. Para abrir uma, abra um terminal na pasta do projeto e rode: tmux new-session -s nome-da-sessão";
+const TMUX_OLD_TEXT = "A visualização precisa do tmux 3.2 ou mais novo.";
+
+test("nextPanelMode tells no-session, tmux-old and sessions apart from the answer", () => {
+  const mode = (answer) =>
+    nextPanelMode({ enabled: true, token: TOKEN, response: 200, answer });
+
+  for (const tmux of ["ok", "no_server", "missing"]) {
+    assert.equal(mode({ tmux, sessions: [] }), "no-session", tmux);
+  }
+  assert.equal(mode({ tmux: "old", sessions: [] }), "tmux-old");
+  assert.equal(mode({ tmux: "ok", sessions: SESSIONS }), "sessions");
+});
+
+test("the no-session and tmux-old texts are exactly the ones of the contract", () => {
+  assert.equal(MESSAGES.noSession, NO_SESSION_TEXT);
+  assert.equal(MESSAGES.tmuxOld, TMUX_OLD_TEXT);
+});
+
+test("no text of the panel carries a path or the name of a folder", () => {
+  for (const [name, text] of Object.entries(MESSAGES)) {
+    assert.doesNotMatch(text, /[~/]|[A-Za-z]:\\/, name);
+  }
+  for (const text of [MESSAGES.noSession, MESSAGES.tmuxOld]) {
+    assert.equal(text.includes("api"), false);
+  }
+});
+
+test("a project without sessions shows the explanation and hides the session area", async () => {
+  const { fake } = await openWithSessions([]);
+
+  assert.equal(fake.elements.message.hidden, false);
+  assert.equal(fake.elements.message.textContent, NO_SESSION_TEXT);
+  assert.equal(fake.elements.session.hidden, true);
+  assert.equal(fake.elements.frame.getAttribute("src"), "about:blank");
+});
+
+test("an old tmux shows its own explanation", async () => {
+  const fake = fakePanel({ hash: `#token=${TOKEN}` });
+  fake.api.fetchSessions = async () => ({ status: 200, data: { tmux: "old", sessions: [] } });
+  const panel = createTerminalPanel(fake.options);
+
+  await openAndSettle(panel, "api");
+
+  assert.equal(fake.elements.message.textContent, TMUX_OLD_TEXT);
+  assert.equal(fake.elements.session.hidden, true);
+});
+
+test("the panel keeps asking while there is no session and shows the button when one is born", async () => {
+  const { fake } = await openWithSessions([]);
+  assert.equal(fake.timers.pendingPolls(), 1);
+
+  fake.state.sessions = SESSIONS;
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.equal(fake.elements.message.hidden, true);
+  assert.equal(fake.elements.session.hidden, false);
+  assert.deepEqual(buttonNames(fake), ["api-dev", "api-testes"]);
+  assert.deepEqual(pressed(fake), ["api-dev"]);
+});
+
+test("the switch between the explanation and the sessions never moves the focus", async () => {
+  const { fake } = await openWithSessions([]);
+
+  fake.state.sessions = SESSIONS;
+  fake.timers.fireNextPoll();
+  await settle();
+
+  for (const element of Object.values(fake.elements)) {
+    assert.equal(element.focused, 0);
+  }
+});
+
+test("when the sessions disappear the explanation comes back", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  fake.state.sessions = [];
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.equal(fake.elements.message.textContent, NO_SESSION_TEXT);
+  assert.equal(fake.elements.session.hidden, true);
+  assert.deepEqual(buttonNames(fake), []);
+  assert.equal(fake.timers.pendingPolls(), 1);
 });

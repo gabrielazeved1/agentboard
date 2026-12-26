@@ -803,3 +803,28 @@ def test_the_fullscreen_tab_lets_go_of_its_opener_on_load_and_on_every_fragment_
     handler = script[script.index('window.addEventListener("hashchange"') :]
     assert handler.split("});")[0].count("forgetOpener()") == 1
     assert script.count("forgetOpener();") == 2
+
+
+NO_SESSION_TEXT = (
+    "Este projeto não tem sessão do tmux. Para abrir uma, abra um terminal na pasta do projeto "
+    "e rode: tmux new-session -s nome-da-sessão"
+)
+TMUX_OLD_TEXT = "A visualização precisa do tmux 3.2 ou mais novo."
+
+
+def test_the_no_session_texts_are_in_the_script_and_show_no_path():
+    script = read_web_file("terminals.js")
+
+    assert NO_SESSION_TEXT in script
+    assert TMUX_OLD_TEXT in script
+    for text in (NO_SESSION_TEXT, TMUX_OLD_TEXT):
+        assert not re.search(r"[~\\]|[A-Za-z]:\\|/", text)
+
+
+def test_the_terminal_message_is_a_status_region():
+    page = read_web_file("index.html")
+
+    tag = re.search(r'<p id="terminal-message"[^>]*>', page)
+    assert tag
+    assert 'role="status"' in tag.group(0)
+    assert re.search(r"\bhidden\b", tag.group(0))

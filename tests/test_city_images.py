@@ -1,3 +1,4 @@
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -7,13 +8,21 @@ IMAGES_DIR = Path(__file__).parent.parent / "src" / "cidadolandia" / "web" / "im
 
 # cada história acrescenta os seus arquivos aqui, sem tirar nenhum
 EXPECTED_IMAGES = {
+    "working.png": (48, 48),
+    "waiting.png": (48, 48),
     "stopped.png": (48, 48),
+    "no_signal.png": (48, 48),
+    "unknown.png": (48, 48),
     "ground.png": (48, 8),
     "skyline.png": (96, 32),
 }
 SCENERY = {"ground.png", "skyline.png"}
 BUILDINGS = sorted(set(EXPECTED_IMAGES) - SCENERY)
 METADATA_CHUNKS = {"tEXt", "zTXt", "iTXt", "eXIf", "tIME"}
+# limites fixados antes dos desenhos (research.md, item 5): se um par não passar, muda-se o desenho,
+# nunca estes números
+MIN_DIFFERENT_SHARE = 0.20
+MIN_LUMINANCE_STEP = 0.2
 
 
 def luminance(pixel):
@@ -80,3 +89,48 @@ def test_there_is_no_image_outside_the_expected_list():
     present = {path.name for path in IMAGES_DIR.glob("*") if path.is_file()}
 
     assert present <= set(EXPECTED_IMAGES), sorted(present - set(EXPECTED_IMAGES))
+
+
+def different_cells(first, second):
+    """Conta as casas distintas em cinza: só um tem pixel, ou a luminosidade difere."""
+    count = 0
+    for row_a, row_b in zip(first, second, strict=True):
+        for a, b in zip(row_a, row_b, strict=True):
+            if (a[3] == 255) != (b[3] == 255):
+                count += 1
+            elif a[3] == 255 and abs(luminance(a) - luminance(b)) >= MIN_LUMINANCE_STEP:
+                count += 1
+    return count
+
+
+def test_two_identical_drawings_do_not_count_as_different():
+    drawing = [[(10, 20, 30, 255), (0, 0, 0, 0)]]
+
+    assert different_cells(drawing, drawing) == 0
+
+
+def test_same_silhouette_with_the_same_gray_does_not_count_as_different():
+    # vermelho puro e um verde de mesma luminosidade: a cor muda, o cinza não
+    red = [[(255, 0, 0, 255)]]
+    same_gray = [[(0, 95, 0, 255)]]
+    assert abs(luminance(red[0][0]) - luminance(same_gray[0][0])) < MIN_LUMINANCE_STEP
+
+    assert different_cells(red, same_gray) == 0
+
+
+def test_a_different_gray_or_a_different_silhouette_counts_as_different():
+    dark = [[(0, 0, 0, 255), (0, 0, 0, 255)]]
+    light = [[(255, 255, 255, 255), (0, 0, 0, 0)]]
+
+    assert different_cells(dark, light) == 2
+
+
+@pytest.mark.parametrize(("first", "second"), list(combinations(BUILDINGS, 2)))
+def test_each_pair_of_buildings_is_told_apart_in_grayscale(first, second):
+    _, _, rows_first = load(first)
+    _, _, rows_second = load(second)
+    total = EXPECTED_IMAGES[first][0] * EXPECTED_IMAGES[first][1]
+
+    share = different_cells(rows_first, rows_second) / total
+
+    assert share >= MIN_DIFFERENT_SHARE, f"{first} e {second} diferem em só {share:.0%} em cinza"

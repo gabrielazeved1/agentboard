@@ -4,7 +4,7 @@ from pathlib import Path
 WEB_DIR = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
 
 FOUR_STATE_COLORS = ["#1d4ed8", "#f59e0b", "#15803d", "#4b5563"]
-STATES_WITH_ART = ["stopped"]
+STATES_WITH_ART = ["working", "waiting", "stopped", "no_signal", "unknown"]
 
 
 SCRIPTS = ["state.js", "watcher.js", "main.js"]
@@ -117,6 +117,15 @@ def test_the_banner_has_its_colors_and_the_lost_connection_has_a_rule():
     assert "#991b1b" in banner
     assert "#ffffff" in banner
     assert '[data-connection="lost"]' in read_web_file("screen.css")
+
+
+def test_the_five_states_use_five_different_images():
+    images = []
+    for state in STATES_WITH_ART:
+        rule = css_rule_for(f'[data-state="{state}"] .art-state')
+        images.append(re.search(r'url\("(img/[a-z_]+\.png)"\)', rule).group(1))
+
+    assert len(set(images)) == len(STATES_WITH_ART), images
 
 
 def test_a_stale_plate_has_its_own_look_apart_from_the_four_states():

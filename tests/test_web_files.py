@@ -20,7 +20,7 @@ PALETTE_SIZE = 12
 MIN_PALETTE_CONTRAST = 3
 MIN_COLOR_DISTANCE = 12
 
-SCRIPTS = ["state.js", "watcher.js", "main.js", "colors.js"]
+SCRIPTS = ["state.js", "watcher.js", "main.js", "colors.js", "terminals.js", "terminal-link.js"]
 
 
 def read_web_file(name):
@@ -85,6 +85,10 @@ def test_root_serves_the_page(client):
     assert 'rel="icon"' not in html
     assert '<ul id="folders"' in html
     assert '<template id="folder-template"' in html
+    assert re.search(r'<section id="terminal-panel"[^>]*\bhidden\b', html)
+    assert 'id="terminal-frame"' in html
+    assert 'id="token-form"' in html
+    assert 'id="session-buttons"' in html
     assert re.search(r'<ul id="counts"[^>]*aria-label="Projetos por estado"[^>]*\bhidden\b', html)
     assert 'role="alert"' in html
     assert '<script type="module" src="main.js"></script>' in html
@@ -217,11 +221,41 @@ def test_the_main_script_has_the_texts_of_the_folders():
     assert "Nenhum projeto cadastrado." in main
 
 
-def test_the_page_has_no_controls_to_send_anything():
+NAVIGATION_CONTROL_IDS = {
+    "terminal-close",
+    "terminal-fullscreen",
+    "token-form",
+    "token-input",
+    "terminal-frame",
+}
+CONTROL_TAG = re.compile(r"<(button|input|form|iframe)\b[^>]*>")
+
+
+def without_templates(html):
+    return re.sub(r"<template\b.*?</template>", "", html, flags=re.DOTALL)
+
+
+def test_the_page_only_has_the_navigation_controls():
     html = read_web_file("index.html").lower()
 
-    for control in ["<button", "<input", "<form", "<textarea", "<select", "<a "]:
+    for control in ["<textarea", "<select", "<a "]:
         assert control not in html, control
+    for tag in CONTROL_TAG.finditer(without_templates(html)):
+        found = re.search(r'\bid="([^"]+)"', tag.group(0))
+        is_the_submit_button = tag.group(1) == "button" and 'type="submit"' in tag.group(0)
+        assert (found and found.group(1) in NAVIGATION_CONTROL_IDS) or is_the_submit_button, (
+            tag.group(0)
+        )
+
+
+def test_the_only_control_inside_a_template_is_the_session_button():
+    html = read_web_file("index.html").lower()
+
+    for template in re.findall(r"<template\b.*?</template>", html, flags=re.DOTALL):
+        for tag in CONTROL_TAG.finditer(template):
+            assert tag.group(1) == "button", tag.group(0)
+            assert 'type="button"' in tag.group(0), tag.group(0)
+            assert "onclick" not in tag.group(0)
 
 
 def test_nothing_in_the_page_points_to_an_outside_address():
@@ -235,16 +269,24 @@ def test_nothing_in_the_page_points_to_an_outside_address():
     assert not re.search(r"url\(\s*[\"']?(https?:)?//", css)
 
 
-def test_the_scripts_only_make_one_get_to_state():
+def test_the_scripts_only_fetch_the_known_get_calls():
     scripts = {path.name: path.read_text() for path in web_files(".js")}
 
     calls = [
         (name, call) for name, text in scripts.items() for call in re.findall(r"fetch\(", text)
     ]
-    assert len(calls) == 1
-    main = scripts["main.js"]
-    assert 'fetch("/state", { cache: "no-store", signal })' in main
-    assert "method:" not in main
+    assert sorted(name for name, _ in calls) == ["main.js", "terminals.js", "terminals.js"]
+    assert 'fetch("/state", { cache: "no-store", signal })' in scripts["main.js"]
+    terminals = scripts["terminals.js"]
+    assert 'fetch("/terminals/status", { cache: "no-store", signal })' in terminals
+    assert re.search(
+        r"fetch\(\s*`/terminals/sessions\?project=\$\{encodeURIComponent\(project\)\}`,"
+        r"\s*\{[^}]*headers: \{ Authorization:",
+        terminals,
+    )
+    for name, text in scripts.items():
+        assert "method:" not in text, name
+        assert "body:" not in text, name
 
 
 def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things():
@@ -595,3 +637,25 @@ def test_the_icons_are_silhouettes_of_one_color_that_fill_a_quarter_of_the_frame
     assert not re.search(r"#[0-9a-fA-F]{3,6}", sprite)
     for value in re.findall(r'\b(?:fill|stroke)="([^"]*)"', sprite):
         assert value in {"none", "currentColor"}, value
+
+
+PANEL_TEXTS = [
+    "Fechar terminal",
+    "Abrir em tela cheia",
+    "Token do servidor",
+    "Mostrar terminal",
+    "Somente leitura: o que você digita não chega à sessão.",
+    "O token não confere. Copie de novo do terminal onde o servidor foi iniciado.",
+    "A visualização de terminais está desligada. "
+    "Para ligar, reinicie o servidor com --view-terminals.",
+]
+
+
+def test_the_panel_texts_are_in_portuguese_and_show_no_folder_of_the_machine():
+    shown = read_web_file("index.html") + read_web_file("terminals.js")
+
+    for text in PANEL_TEXTS:
+        assert text in shown, text
+    for path in ("terminals.js", "index.html"):
+        assert "/Users/" not in read_web_file(path)
+        assert "/home/" not in read_web_file(path)

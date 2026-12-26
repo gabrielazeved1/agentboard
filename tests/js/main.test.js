@@ -18,6 +18,9 @@ class FakeElement {
     this.dataset = {};
     this.moves = 0;
     this.removed = false;
+    this.listeners = new Map();
+    this.focused = 0;
+    this.value = "";
     for (const child of children) {
       this.append(child);
     }
@@ -39,6 +42,21 @@ class FakeElement {
 
   get content() {
     return { firstElementChild: this.children[0] };
+  }
+
+  addEventListener(type, handler) {
+    this.listeners.set(type, handler);
+  }
+
+  // o navegador chama o ouvinte com o evento: o teste faz o mesmo e devolve o que o ouvinte marcou
+  dispatch(type, event = {}) {
+    const seen = { prevented: false, ...event, preventDefault: () => (seen.prevented = true) };
+    this.listeners.get(type)?.(seen);
+    return seen;
+  }
+
+  focus() {
+    this.focused += 1;
   }
 
   setAttribute(name, value) {
@@ -112,7 +130,21 @@ function buildPage() {
 
   const statusMessage = new FakeElement();
   statusMessage.textContent = "Conectando ao servidor…";
+  const panelElements = Object.fromEntries(
+    [
+      "terminal-panel",
+      "terminal-project",
+      "terminal-close",
+      "terminal-message",
+      "token-form",
+      "token-input",
+      "token-error",
+      "terminal-session",
+    ].map((id) => [id, Object.assign(new FakeElement(), { hidden: id !== "terminal-project" })]),
+  );
+  panelElements["terminal-project"].hidden = false;
   return {
+    ...panelElements,
     folders: new FakeElement(),
     "folder-template": template,
     counts,
@@ -144,10 +176,16 @@ let instance = 0;
 
 // abre a tela com o main.js de verdade, num navegador de mentira, e devolve o que o teste precisa para
 // mudar o que o servidor responde e esperar a próxima consulta
-async function openScreen({ storage = fakeStorage(), snapshot = [] } = {}) {
+async function openScreen({ storage = fakeStorage(), snapshot = [], hash = "" } = {}) {
   const page = buildPage();
   const timers = new Set();
-  const state = { snapshot, failing: false };
+  const state = {
+    snapshot,
+    failing: false,
+    terminals: { enabled: true, sessionsStatus: 200 },
+    asked: [],
+    replaced: [],
+  };
   const body = { dataset: {} };
   globalThis.document = {
     getElementById: (id) => page[id],
@@ -155,10 +193,34 @@ async function openScreen({ storage = fakeStorage(), snapshot = [] } = {}) {
     visibilityState: "visible",
     addEventListener() {},
   };
-  globalThis.window = storage instanceof Error ? { get localStorage() { throw storage; } } : { localStorage: storage };
-  globalThis.fetch = async () => {
+  const location = { hash, pathname: "/", search: "" };
+  const history = { replaceState: (...args) => state.replaced.push(args) };
+  globalThis.window =
+    storage instanceof Error
+      ? {
+          get localStorage() {
+            throw storage;
+          },
+          location,
+          history,
+        }
+      : { localStorage: storage, location, history };
+  globalThis.fetch = async (url, options) => {
     if (state.failing) {
       throw new Error("sem rede");
+    }
+    if (url === "/terminals/status") {
+      state.asked.push({ url, options });
+      return { ok: true, status: 200, json: async () => ({ enabled: state.terminals.enabled }) };
+    }
+    if (url.startsWith("/terminals/sessions")) {
+      state.asked.push({ url, options });
+      const status = state.terminals.sessionsStatus;
+      return {
+        ok: status === 200,
+        status,
+        json: async () => ({ tmux: "ok", sessions: [] }),
+      };
     }
     return { ok: true, json: async () => ({ projects: state.snapshot }) };
   };
@@ -377,4 +439,99 @@ test("a storage that fails to write does not stop the screen", async () => {
 
   assert.deepEqual(screen.folderNames(), ["api"]);
   assert.equal(screen.number("working"), "1");
+});
+
+const TOKEN = "AbC_-9xyz";
+const PROJECTS = [project("api", "working"), project("site", "stopped")];
+
+test("a click on a folder opens the terminal panel of that project", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS, hash: `#token=${TOKEN}` });
+
+  screen.folder("site").dispatch("click");
+  await settle();
+
+  assert.equal(screen.page["terminal-panel"].hidden, false);
+  assert.equal(screen.page["terminal-project"].textContent, "site");
+  const sessions = screen.state.asked.find((call) => call.url.startsWith("/terminals/sessions"));
+  assert.equal(sessions.url, "/terminals/sessions?project=site");
+  assert.equal(sessions.options.headers.Authorization, `Bearer ${TOKEN}`);
+});
+
+test("Enter and Space open the panel and the page does not scroll with the space", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS });
+
+  for (const key of ["Enter", " "]) {
+    screen.page["terminal-panel"].hidden = true;
+    const event = screen.folder("api").dispatch("keydown", { key });
+    await settle();
+
+    assert.equal(event.prevented, true, JSON.stringify(key));
+    assert.equal(screen.page["terminal-panel"].hidden, false, JSON.stringify(key));
+  }
+});
+
+test("no other key opens the panel", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS });
+
+  for (const key of ["a", "Tab", "Escape", "ArrowDown", "Shift"]) {
+    const event = screen.folder("api").dispatch("keydown", { key });
+
+    assert.equal(event.prevented, false, key);
+  }
+  await settle();
+  assert.equal(screen.page["terminal-panel"].hidden, true);
+  assert.deepEqual(screen.state.asked, []);
+});
+
+test("opening and closing the panel leaves the focus on the folder and never moves a folder", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS });
+  const folder = screen.folder("api");
+  const movesBefore = screen.page.folders.children.map((item) => item.moves);
+
+  folder.dispatch("click");
+  await settle();
+  assert.equal(folder.focused, 0, "abrir não leva o foco para o quadro");
+
+  screen.page["terminal-close"].dispatch("click");
+  assert.equal(screen.page["terminal-panel"].hidden, true);
+  assert.equal(folder.focused, 1, "fechar devolve o foco à pasta");
+  assert.deepEqual(
+    screen.page.folders.children.map((item) => item.moves),
+    movesBefore,
+  );
+  assert.deepEqual(screen.folderNames(), ["api", "site"]);
+});
+
+test("the token of the link is taken out of the address of the page", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS, hash: `#token=${TOKEN}` });
+
+  assert.deepEqual(screen.state.replaced, [[null, "", "/"]]);
+});
+
+test("the token never goes to the storage", async () => {
+  const storage = fakeStorage();
+  const screen = await openScreen({ storage, snapshot: PROJECTS, hash: `#token=${TOKEN}` });
+
+  screen.folder("api").dispatch("click");
+  await settle();
+
+  assert.equal(
+    storage.writes.some((value) => value.includes(TOKEN)),
+    false,
+  );
+});
+
+test("with the view off the folder click shows the message and asks for no sessions", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS });
+  screen.state.terminals.enabled = false;
+
+  screen.folder("api").dispatch("click");
+  await settle();
+
+  assert.equal(screen.page["terminal-message"].hidden, false);
+  assert.match(screen.page["terminal-message"].textContent, /--view-terminals/);
+  assert.equal(
+    screen.state.asked.some((call) => call.url.startsWith("/terminals/sessions")),
+    false,
+  );
 });

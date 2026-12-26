@@ -1,5 +1,6 @@
 import { loadSavedColors, saveColors } from "./colors.js";
 import { assignColors, countByState, nextConnection, planUpdate } from "./state.js";
+import { createTerminalPanel } from "./terminals.js";
 import { startWatcher } from "./watcher.js";
 
 const list = document.getElementById("folders");
@@ -21,6 +22,22 @@ function openStorage() {
 
 const storage = openStorage();
 
+const panel = createTerminalPanel({
+  elements: {
+    panel: document.getElementById("terminal-panel"),
+    project: document.getElementById("terminal-project"),
+    close: document.getElementById("terminal-close"),
+    message: document.getElementById("terminal-message"),
+    form: document.getElementById("token-form"),
+    input: document.getElementById("token-input"),
+    error: document.getElementById("token-error"),
+    session: document.getElementById("terminal-session"),
+  },
+  readHash: () => window.location.hash,
+  replaceUrl: (hash) =>
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + hash),
+});
+
 // nome do projeto -> índice da cor, o que está guardado e o que está na tela
 let colors = new Map();
 
@@ -36,6 +53,14 @@ function createFolder(project) {
   const element = template.content.firstElementChild.cloneNode(true);
   element.setAttribute("data-name", project.name);
   element.querySelector(".folder-name").textContent = project.name;
+  // a pasta é um <li>, então só o teclado que o navegador entrega aqui a ativa. o foco fica nela
+  element.addEventListener("click", () => panel.open(project.name, element));
+  element.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      panel.open(project.name, element);
+    }
+  });
   return {
     element,
     label: element.querySelector(".badge-label"),

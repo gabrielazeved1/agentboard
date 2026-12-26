@@ -23,7 +23,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-cidadolandia = ["web/*"]
+cidadolandia = ["web/*", "web/img/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

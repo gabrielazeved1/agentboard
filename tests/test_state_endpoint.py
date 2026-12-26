@@ -1,6 +1,7 @@
 import pytest
 from conftest import load_event, post_event
 from fastapi.testclient import TestClient
+from test_city_images import EXPECTED_IMAGES
 
 from cidadolandia.api import create_app
 from cidadolandia.config import Config
@@ -144,3 +145,28 @@ def test_state_without_projects_answers_an_empty_list():
 
     assert response.status_code == 200
     assert response.json() == {"projects": []}
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED_IMAGES))
+def test_each_image_is_served_as_png_with_the_security_headers(client, name):
+    response = client.get(f"/img/{name}")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    for header, value in SECURITY_HEADERS.items():
+        assert response.headers[header] == value
+    assert response.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_an_image_refuses_a_host_that_is_not_local(client):
+    response = client.get("/img/stopped.png", headers={"host": "exemplo.com"})
+
+    assert response.status_code == 400
+
+
+def test_an_image_that_does_not_exist_answers_404(client):
+    assert client.get("/img/nao-existe.png").status_code == 404
+
+
+def test_an_image_does_not_accept_post(client):
+    assert client.post("/img/stopped.png").status_code == 405

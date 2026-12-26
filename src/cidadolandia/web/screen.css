@@ -1,69 +1,114 @@
-/* cores e contraste de cada estado: specs/002-browser-state-screen/contracts/screen.md */
+/* medidas, cores e desenhos da cidade: specs/003-pixel-art-city/contracts/city-screen.md */
 [hidden] {
   display: none;
 }
 
+/* o céu, com o horizonte repetido no rodapé e fixo na janela, então uma cidade de um prédio só tem cenário */
 body {
   margin: 0;
   padding: 1.5rem;
+  min-height: 100vh;
+  box-sizing: border-box;
   font-family: system-ui, sans-serif;
   font-size: 1rem;
-  color: #1a1a1a;
-  background: #f3f4f6;
+  color: #1f2937;
+  background: #bfdbfe url("img/skyline.png") repeat-x left bottom fixed;
+  background-size: auto 96px;
+  image-rendering: pixelated;
 }
 
 h1 {
   margin: 0 0 1rem;
 }
 
-#blocks {
+#city {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 1.5rem 0;
   margin: 0;
-  padding: 0;
+  padding: 0 0 7rem;
   list-style: none;
 }
 
-/* tamanho mínimo fixo: um nome longo quebra dentro do bloco, sem empurrar os outros */
-.block {
-  box-sizing: border-box;
-  min-height: 6rem;
-  padding: 1rem;
-  border-radius: 0.5rem;
+.building {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
 }
 
-.block-name {
-  font-weight: 700;
+/* a calçada ocupa a largura toda da célula, então as células da mesma linha formam uma rua só */
+.lot {
+  display: grid;
+  justify-items: center;
+  height: 144px;
+  background: url("img/ground.png") repeat-x left bottom;
+  background-size: 144px 24px;
+  image-rendering: pixelated;
+}
+
+/* as duas camadas ocupam o mesmo lugar: o css mostra uma e esconde a outra */
+.art {
+  grid-area: 1 / 1;
+  width: 144px;
+  height: 144px;
+  background-repeat: no-repeat;
+  background-size: 144px 144px;
+  image-rendering: pixelated;
+}
+
+[data-state="working"] .art-state {
+  background-image: url("img/working.png");
+}
+
+[data-state="waiting"] .art-state {
+  background-image: url("img/waiting.png");
+}
+
+[data-state="stopped"] .art-state {
+  background-image: url("img/stopped.png");
+}
+
+[data-state="no_signal"] .art-state {
+  background-image: url("img/no_signal.png");
+}
+
+[data-state="unknown"] .art-state {
+  background-image: url("img/unknown.png");
+}
+
+/* a camada que não aparece usa visibility e nunca display: o navegador já baixou a imagem de
+   desatualizado, que com o servidor fora do ar não poderia mais ser pedida */
+.art-stale {
+  background-image: url("img/stale.png");
+  visibility: hidden;
+}
+
+body[data-connection="lost"] .art-state {
+  visibility: hidden;
+}
+
+body[data-connection="lost"] .art-stale {
+  visibility: visible;
+}
+
+/* tamanho mínimo fixo: um nome longo quebra dentro da placa, sem empurrar os outros prédios */
+.plate {
+  box-sizing: border-box;
+  align-self: center;
+  width: 144px;
+  min-height: 4.5rem;
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  background: #1f2937;
+  color: #ffffff;
+  border: 2px solid #1f2937;
+  border-radius: 0.25rem;
   overflow-wrap: anywhere;
 }
 
-[data-state="working"] {
-  background: #1d4ed8;
-  color: #ffffff;
-}
-
-[data-state="waiting"] {
-  background: #f59e0b;
-  color: #1a1a1a;
-}
-
-[data-state="stopped"] {
-  background: #15803d;
-  color: #ffffff;
-}
-
-[data-state="no_signal"] {
-  background: #4b5563;
-  color: #ffffff;
-}
-
-[data-state="unknown"] {
-  background: #374151;
-  color: #ffffff;
+.building-name {
+  font-weight: 700;
 }
 
 /* faixa fixa no topo: precisa estar à vista sem rolar a página */
@@ -78,11 +123,9 @@ h1 {
   color: #ffffff;
 }
 
-/* bloco desatualizado perde a cor do estado e não se parece com nenhum dos quatro */
-body[data-connection="lost"] .block {
-  background: repeating-linear-gradient(135deg, #e5e7eb 0 0.5rem, #d1d5db 0.5rem 1rem);
-  color: #374151;
-  border: 2px dashed #374151;
+/* a placa desatualizada ganha contorno tracejado, que nenhum estado tem */
+body[data-connection="lost"] .plate {
+  border: 2px dashed #e5e7eb;
 }
 
 .stale-tag {

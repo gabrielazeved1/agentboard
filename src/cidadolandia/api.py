@@ -81,6 +81,11 @@ def create_app(config, tracker, write=write_to_terminal):
             build_snapshot(tracker.project_states()), headers={"Cache-Control": "no-store"}
         )
 
+    # sem ícone: o navegador pede /favicon.ico sozinho, e a resposta vazia evita um 404
+    @app.get("/favicon.ico", status_code=204)
+    async def answer_without_favicon():
+        return Response(status_code=204)
+
     # por último: as rotas acima têm prioridade sobre os arquivos da página
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
 

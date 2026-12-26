@@ -34,7 +34,9 @@ def test_root_serves_the_page(client):
     html = response.text
     assert 'lang="pt-BR"' in html
     assert "<title>Cidadolândia</title>" in html
-    assert '<link rel="icon" href="data:,">' in html
+    # a política default-src 'self' bloqueia o ícone data:, e o navegador reclama no console
+    assert "data:" not in html
+    assert 'rel="icon"' not in html
     assert "<ul" in html
     assert 'role="alert"' in html
     assert '<script type="module" src="main.js"></script>' in html
@@ -179,3 +181,11 @@ def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things(
         text = path.read_text()
         for word in forbidden:
             assert word not in text, f"{word} em {path.name}"
+
+
+def test_favicon_answers_204_without_content_so_there_is_no_404(client):
+    response = client.get("/favicon.ico")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert response.headers["content-security-policy"] == "default-src 'self'"

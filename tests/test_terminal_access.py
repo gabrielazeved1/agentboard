@@ -1,7 +1,10 @@
+import json
 import re
 
 import pytest
 from conftest import LOCAL_ORIGINS, TERMINAL_TOKEN
+from starlette.testclient import WebSocketDenialResponse
+from starlette.websockets import WebSocketDisconnect
 
 from cidadolandia.terminals import TerminalAccess
 from cidadolandia.tmux import Tmux
@@ -249,3 +252,71 @@ def test_the_error_bodies_never_repeat_the_request(terminal_client):
         assert attack not in answer.text
         assert secret not in answer.text
         assert "script" not in answer.text
+
+
+ORIGIN = "http://127.0.0.1:8765"
+# o cliente de teste manda "testserver" como host nos websockets, e o filtro de host o recusaria
+HOST = {"host": "127.0.0.1"}
+REFUSED_HANDSHAKE = (WebSocketDisconnect, WebSocketDenialResponse)
+
+
+def open_text(token=TERMINAL_TOKEN):
+    return json.dumps({"type": "open", "token": token, "project": "api", "session": "api-dev"})
+
+
+def test_the_websocket_is_refused_when_off_and_the_tmux_is_never_called(
+    make_terminal_client, fake_tmux, fake_tmux_scenario
+):
+    client = make_terminal_client(TerminalAccess.disabled(), Tmux(str(fake_tmux)))
+
+    with pytest.raises(REFUSED_HANDSHAKE):
+        with client.websocket_connect("/terminals/ws", headers={**HOST, "origin": ORIGIN}):
+            pass
+
+    assert fake_tmux_scenario.calls() == []
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [None, "https://exemplo.com", "http://127.0.0.1.evil.com", "null", "http://127.0.0.1:9999"],
+)
+def test_the_websocket_handshake_is_refused_without_a_good_origin(
+    terminal_client, fake_tmux_scenario, origin
+):
+    headers = dict(HOST) if origin is None else {**HOST, "origin": origin}
+
+    with pytest.raises(REFUSED_HANDSHAKE):
+        with terminal_client.websocket_connect("/terminals/ws", headers=headers):
+            pass
+
+    assert fake_tmux_scenario.calls() == []
+
+
+def test_the_websocket_with_a_host_that_is_not_local_is_refused(terminal_client):
+    with pytest.raises(REFUSED_HANDSHAKE):
+        with terminal_client.websocket_connect(
+            "/terminals/ws", headers={"origin": ORIGIN, "host": "evil.com"}
+        ):
+            pass
+
+
+@pytest.mark.parametrize("origin", ["http://127.0.0.1:8765", "http://localhost:8765"])
+def test_the_websocket_handshake_goes_on_with_the_pages_own_origin(terminal_client, origin):
+    with terminal_client.websocket_connect(
+        "/terminals/ws", headers={**HOST, "origin": origin}
+    ) as socket:
+        socket.send_text(open_text(token="errado"))
+        closed = socket.receive()
+
+    assert closed == {"type": "websocket.close", "code": 4401, "reason": ""}
+
+
+def test_the_refused_handshake_does_not_repeat_the_request(terminal_client):
+    headers = {**HOST, "origin": "https://SEGREDO-NAO-REPETIR.com"}
+
+    with pytest.raises(REFUSED_HANDSHAKE) as refused:
+        with terminal_client.websocket_connect("/terminals/ws", headers=headers):
+            pass
+
+    assert "SEGREDO-NAO-REPETIR" not in repr(refused.value)
+    assert "SEGREDO-NAO-REPETIR" not in getattr(refused.value, "reason", "")

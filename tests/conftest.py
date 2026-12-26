@@ -84,6 +84,24 @@ class FakeTmuxScenario:
         scenario.update(changes)
         self.path.write_text(json.dumps(scenario))
 
+    def add_session(self, name, path, columns=200, rows=50, status="on"):
+        scenario = json.loads(self.path.read_text())
+        scenario["sessions"].append(
+            {"name": name, "path": str(path), "columns": columns, "rows": rows, "status": status}
+        )
+        self.update(sessions=scenario["sessions"])
+
+    def update_session(self, name, **changes):
+        sessions = json.loads(self.path.read_text())["sessions"]
+        for session in sessions:
+            if session["name"] == name:
+                session.update(changes)
+        self.update(sessions=sessions)
+
+    def remove_session(self, name):
+        sessions = json.loads(self.path.read_text())["sessions"]
+        self.update(sessions=[s for s in sessions if s["name"] != name])
+
     def entries(self):
         if not self.log_path.exists():
             return []

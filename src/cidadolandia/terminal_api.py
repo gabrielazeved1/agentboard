@@ -1,10 +1,23 @@
-from fastapi import Request
+import asyncio
+import json
+
+from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
+from starlette.websockets import WebSocketDisconnect
 
 from cidadolandia.terminals import sessions_of_project
+from cidadolandia.viewer import open_viewer
 
 NO_STORE = {"Cache-Control": "no-store"}
 BEARER_PREFIX = "bearer "
+FIRST_MESSAGE_SECONDS = 5
+FIRST_MESSAGE_MAX_BYTES = 1024
+OPEN_FIELDS = {"type", "token", "project", "session"}
+CLOSE_NORMAL = 1000
+CLOSE_BAD_FIRST_MESSAGE = 4400
+CLOSE_BAD_TOKEN = 4401
+CLOSE_NOT_FOUND = 4404
+CLOSE_TMUX_FAILED = 4500
 
 
 def refuse(status_code, detail):
@@ -29,7 +42,46 @@ def refusal_for(request, access):
     return None
 
 
-def add_terminal_routes(app, config, access, tmux):
+def parse_open_message(message):
+    text = message.get("text")
+    if text is None or len(text.encode()) > FIRST_MESSAGE_MAX_BYTES:
+        return None
+    try:
+        fields = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(fields, dict) or set(fields) != OPEN_FIELDS or fields["type"] != "open":
+        return None
+    if not all(isinstance(value, str) for value in fields.values()):
+        return None
+    return fields
+
+
+async def read_open_message(websocket, seconds):
+    try:
+        message = await asyncio.wait_for(websocket.receive(), seconds)
+    except TimeoutError:
+        await websocket.close(code=CLOSE_BAD_FIRST_MESSAGE)
+        return None
+    if message["type"] == "websocket.disconnect":
+        return None
+    fields = parse_open_message(message)
+    if fields is None:
+        await websocket.close(code=CLOSE_BAD_FIRST_MESSAGE)
+    return fields
+
+
+async def wait_for_the_browser_to_leave(websocket):
+    while (await websocket.receive())["type"] != "websocket.disconnect":
+        pass
+
+
+async def send_the_screen(websocket, viewer):
+    async for chunk in viewer.read_chunks():
+        await websocket.send_bytes(chunk)
+
+
+def add_terminal_routes(app, config, access, tmux, first_message_seconds=FIRST_MESSAGE_SECONDS):
     @app.get("/terminals/status")
     async def read_terminals_status():
         return JSONResponse({"enabled": access.enabled}, headers=NO_STORE)
@@ -52,3 +104,59 @@ def add_terminal_routes(app, config, access, tmux):
             ],
         }
         return JSONResponse(body, headers=NO_STORE)
+
+    # a recusa antes do accept vira 403 no aperto de mão, e nada do pedido volta na resposta
+    @app.websocket("/terminals/ws")
+    async def stream_terminal(websocket: WebSocket):
+        if not access.enabled or not access.accepts_origin(websocket.headers.get("origin")):
+            await websocket.close(code=1008)
+            return
+        await websocket.accept()
+        fields = await read_open_message(websocket, first_message_seconds)
+        if fields is None:
+            return
+        if not access.accepts_token(fields["token"]):
+            await websocket.close(code=CLOSE_BAD_TOKEN)
+            return
+        # a lista é lida de novo agora: o servidor só age numa sessão que o tmux acabou de listar
+        listing = await tmux.list_sessions()
+        sessions = sessions_of_project(config.projects, fields["project"], listing.sessions)
+        chosen = next((s for s in sessions if s.name == fields["session"]), None)
+        if chosen is None:
+            await websocket.close(code=CLOSE_NOT_FOUND)
+            return
+        lines = await tmux.status_lines(chosen.name)
+        await serve_viewer(websocket, tmux, chosen, chosen.rows + lines)
+
+
+async def serve_viewer(websocket, tmux, session, rows):
+    try:
+        async with open_viewer(tmux.executable, session.name, session.columns, rows) as viewer:
+            ready = {"type": "ready", "columns": session.columns, "rows": rows}
+            await websocket.send_text(json.dumps(ready))
+            await keep_streaming(websocket, viewer)
+    except OSError:
+        await close_quietly(websocket, CLOSE_TMUX_FAILED)
+
+
+# quem acabar primeiro encerra o outro: o cliente do tmux (a sessão acabou) ou o navegador
+async def keep_streaming(websocket, viewer):
+    screen = asyncio.create_task(send_the_screen(websocket, viewer))
+    leaving = asyncio.create_task(wait_for_the_browser_to_leave(websocket))
+    try:
+        done, _ = await asyncio.wait({screen, leaving}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in (screen, leaving):
+            task.cancel()
+        await asyncio.gather(screen, leaving, return_exceptions=True)
+    if screen in done and screen.exception() is None:
+        await websocket.send_text(json.dumps({"type": "ended"}))
+        await close_quietly(websocket, CLOSE_NORMAL)
+
+
+# o navegador pode já ter ido embora: fechar de novo não é erro
+async def close_quietly(websocket, code):
+    try:
+        await websocket.close(code=code)
+    except (WebSocketDisconnect, RuntimeError):
+        pass

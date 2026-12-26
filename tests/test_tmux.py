@@ -219,13 +219,7 @@ def test_status_lines_of_a_session_that_is_gone_falls_back_to_one(fake_tmux):
     assert run(Tmux(str(fake_tmux)).status_lines("nao-existe")) == 1
 
 
-@pytest.mark.parametrize("name", ["tmux.py"])
-def test_the_code_never_uses_a_shell_and_only_these_tmux_verbs(name):
-    source = (SOURCE_FOLDER / name).read_text()
-    strings = {node.value for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Constant)}
-
-    for forbidden in ("shell=True", "os.system", "os.popen", "subprocess.run", "subprocess.Popen"):
-        assert forbidden not in source
+def test_the_code_never_uses_a_shell_and_only_these_tmux_verbs():
     forbidden_verbs = {
         "send-keys",
         "kill-session",
@@ -239,5 +233,20 @@ def test_the_code_never_uses_a_shell_and_only_these_tmux_verbs(name):
         "run-shell",
         "pipe-pane",
     }
-    assert not forbidden_verbs & strings
-    assert {"-V", "list-sessions", "show-options"} <= strings
+    used = set()
+    for name in ["tmux.py", "viewer.py"]:
+        source = (SOURCE_FOLDER / name).read_text()
+        strings = {
+            node.value for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Constant)
+        }
+        for forbidden in (
+            "shell=True",
+            "os.system",
+            "os.popen",
+            "subprocess.run",
+            "subprocess.Popen",
+        ):
+            assert forbidden not in source, f"{forbidden} em {name}"
+        assert not forbidden_verbs & strings, name
+        used |= strings
+    assert {"-V", "list-sessions", "show-options", "attach-session"} <= used

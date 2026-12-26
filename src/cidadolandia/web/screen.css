@@ -55,8 +55,24 @@ h1 {
   image-rendering: pixelated;
 }
 
+[data-state="working"] .art-state {
+  background-image: url("img/working.png");
+}
+
+[data-state="waiting"] .art-state {
+  background-image: url("img/waiting.png");
+}
+
 [data-state="stopped"] .art-state {
   background-image: url("img/stopped.png");
+}
+
+[data-state="no_signal"] .art-state {
+  background-image: url("img/no_signal.png");
+}
+
+[data-state="unknown"] .art-state {
+  background-image: url("img/unknown.png");
 }
 
 .art-stale {

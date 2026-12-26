@@ -25,7 +25,7 @@ function createFakeTimers() {
         timer.cancelled = true;
       }
     },
-    // a agenda da consulta seguinte (1000 ms) e o limite de tempo (2000 ms) usam o mesmo setTimer
+    // a agenda da consulta seguinte (1000 ms) e o limite de tempo (2000 ms) usam o mesmo settimer
     pending: (delay) =>
       timers.filter((timer) => !timer.cancelled && !timer.fired && timer.delay === delay),
     fireNext(delay) {

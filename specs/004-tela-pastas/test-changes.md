@@ -167,6 +167,19 @@ mais imagem. O que ela provava (nenhuma imagem leva o marcador nem o caminho da 
 `test_web_has_no_image_file`: sem imagem, não há o que vazar. O resto do teste, que olha a página, os scripts, o
 `/state`, o log e a saída do terminal, não muda.
 
+## `tests/test_state_endpoint.py` (não estava no plano: também testava as imagens servidas)
+
+| Teste | O que acontece |
+| --- | --- |
+| `test_each_image_is_served_as_png_with_the_security_headers` (8 casos, um por imagem) | sai, e entra `test_each_web_file_is_served_with_the_security_headers`, um caso por arquivo que sobrou em `web/` (6). Os mesmos cabeçalhos, agora sobre os arquivos que existem |
+| `test_an_image_refuses_a_host_that_is_not_local` | sai, e entra `test_a_web_file_refuses_a_host_that_is_not_local`, com `/main.js` |
+| `test_an_image_that_does_not_exist_answers_404` | sai, e entra `test_a_path_that_used_to_be_an_image_answers_404`, que confere `/img/working.png` (a imagem que existia) e `/img/nao-existe.png` |
+| `test_an_image_does_not_accept_post` | sai, e entra `test_a_web_file_does_not_accept_post`, com `/main.js` |
+
+Também em `tests/test_privacy.py`: `test_the_images_carry_no_folder_of_the_machine_or_user_name` sai (não há imagem)
+e entra `test_the_web_files_carry_no_folder_of_the_machine_or_user_name`, que faz a mesma conferência (pasta da
+máquina e nome de usuário) em **todos** os arquivos de `web/`. Cobre o que sobrou, em vez de só deixar de olhar.
+
 ## Removidos por inteiro (assunto removido)
 
 | Arquivo | Testes | Por que não há par |

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Draft
+**Status**: Substituída pela feature 004 (specs/004-tela-pastas)
 
 **Input**: User description: "Quero que a tela pareça uma pequena cidade em pixel art, em que cada projeto cadastrado é um prédio com o nome. Os quatro estados são reconhecíveis pelo visual do prédio, sem depender só da cor, e o texto do estado continua visível. A atualização e o aviso de conexão perdida funcionam como hoje. Só observa, só no meu computador, com imagens guardadas no próprio projeto e a licença registrada. Sem personagens animados e sem som."
 

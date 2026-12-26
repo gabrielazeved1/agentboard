@@ -7,10 +7,6 @@ sido ajustados para este projeto:
   - .specify/
   - .claude/skills/speckit-*/
 
-As imagens de src/cidadolandia/web/img/ são dedicadas ao domínio público com a licença
-CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). A origem e a licença de cada
-uma estão em images-licenses.toml.
-
 O restante do repositório é licenciado conforme o arquivo LICENSE.
 
 ----------------------------------------------------------------------------------------

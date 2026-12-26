@@ -1,11 +1,18 @@
 import re
+from itertools import combinations
 from pathlib import Path
+
+import pytest
+from svg_reader import rasterize_symbol, silhouette_difference
 
 WEB_DIR = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
 
 FOUR_STATE_COLORS = ["#1d4ed8", "#f59e0b", "#15803d", "#4b5563"]
-STATES_WITH_ART = ["working", "waiting", "stopped", "no_signal", "unknown"]
-
+STATES = ["working", "waiting", "stopped", "no_signal", "unknown"]
+# limites fixados antes de desenhar os ícones: se um não passar, muda-se o ícone, nunca o número
+MIN_DIFFERENT_SHARE = 0.20
+MIN_FILLED_SHARE = 0.25
+MIN_TEXT_CONTRAST = 7
 
 SCRIPTS = ["state.js", "watcher.js", "main.js"]
 
@@ -32,10 +39,21 @@ def contrast_ratio(foreground, background):
 
 
 def css_rule_for(selector):
+    # o seletor tem de abrir a linha: ".badge" não pode casar com ".folder .badge"
     css = read_web_file("screen.css")
-    match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    match = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", css)
     assert match, f"sem regra para {selector}"
     return match.group(1)
+
+
+def declared(rule, prop):
+    match = re.search(r"(?<![-\w])" + re.escape(prop) + r":\s*([^;]+);", rule)
+    assert match, f"a regra não define {prop}: {rule.strip()}"
+    return match.group(1).strip()
+
+
+def web_files(suffix):
+    return sorted(WEB_DIR.glob(f"*{suffix}"))
 
 
 def test_root_serves_the_page(client):
@@ -49,7 +67,8 @@ def test_root_serves_the_page(client):
     # a política default-src 'self' bloqueia o ícone data:, e o navegador reclama no console
     assert "data:" not in html
     assert 'rel="icon"' not in html
-    assert '<ul id="city"' in html
+    assert '<ul id="folders"' in html
+    assert '<template id="folder-template"' in html
     assert 'role="alert"' in html
     assert '<script type="module" src="main.js"></script>' in html
 
@@ -81,14 +100,6 @@ def test_root_refuses_a_host_that_is_not_local(client):
     assert client.get("/", headers={"host": "exemplo.com"}).status_code == 400
 
 
-def test_each_state_with_art_points_to_its_own_image_that_exists():
-    for state in STATES_WITH_ART:
-        rule = css_rule_for(f'[data-state="{state}"] .art-state')
-
-        assert f'background-image: url("img/{state}.png")' in rule, state
-        assert (WEB_DIR / "img" / f"{state}.png").is_file(), state
-
-
 def test_the_page_writes_no_inline_style_or_inline_script():
     html = read_web_file("index.html")
 
@@ -101,6 +112,7 @@ def test_the_main_script_only_changes_classes_attributes_and_text():
 
     assert ".style." not in main
     assert "innerHTML" not in main
+    assert "createElementNS" not in main
 
 
 def test_the_banner_starts_hidden_with_the_exact_texts():
@@ -119,38 +131,40 @@ def test_the_banner_has_its_colors_and_the_lost_connection_has_a_rule():
     assert '[data-connection="lost"]' in read_web_file("screen.css")
 
 
-def test_the_five_states_use_five_different_images():
-    images = []
-    for state in STATES_WITH_ART:
-        rule = css_rule_for(f'[data-state="{state}"] .art-state')
-        images.append(re.search(r'url\("(img/[a-z_]+\.png)"\)', rule).group(1))
-
-    assert len(set(images)) == len(STATES_WITH_ART), images
-
-
-def test_a_stale_plate_has_its_own_look_apart_from_the_four_states():
-    rule = css_rule_for('[data-connection="lost"] .plate')
+def test_a_stale_folder_has_its_own_look_apart_from_the_states():
+    rule = css_rule_for('body[data-connection="lost"] .folder')
 
     assert "#e5e7eb" in rule
     assert "dashed" in rule
     for color in FOUR_STATE_COLORS:
         assert color not in rule
+    for state in STATES:
+        for match in re.finditer(
+            r'(?m)^[^{}\n]*\[data-state="' + state + r'"\][^{}]*\{([^}]*)\}',
+            read_web_file("screen.css"),
+        ):
+            assert "dashed" not in match.group(1), state
+
+
+def test_with_a_lost_connection_the_folders_are_marked_stale():
+    css = read_web_file("screen.css")
+
+    assert re.search(r'(?m)^body\[data-connection="lost"\] \.folder\s*\{', css)
+    assert re.search(r'(?m)^body\[data-connection="lost"\] \.stale-tag\s*\{', css)
 
 
 def test_the_stale_tag_is_hidden_unless_the_connection_is_lost():
     assert "display: none" in css_rule_for(".stale-tag")
-    assert "display: inline" in css_rule_for('[data-connection="lost"] .stale-tag')
+    assert "display: inline" in css_rule_for('body[data-connection="lost"] .stale-tag')
 
 
-def test_the_main_script_has_the_texts_of_the_blocks():
+def test_the_main_script_has_the_texts_of_the_folders():
     main = read_web_file("main.js")
+    html = read_web_file("index.html")
 
-    assert "desatualizado" in main
+    # a marca de desatualizado vem no modelo da pasta, e o texto de lista vazia vem do script
+    assert "desatualizado" in html
     assert "Nenhum projeto cadastrado." in main
-
-
-def web_files(suffix):
-    return sorted(WEB_DIR.glob(f"*{suffix}"))
 
 
 def test_the_page_has_no_controls_to_send_anything():
@@ -212,52 +226,25 @@ def test_favicon_answers_204_without_content_so_there_is_no_404(client):
     assert response.headers["content-security-policy"] == "default-src 'self'"
 
 
-def test_the_city_is_a_wrapping_grid_of_buildings():
-    rule = css_rule_for("#city")
+def test_the_folders_are_a_wrapping_grid():
+    rule = css_rule_for("#folders")
 
     assert "display: grid" in rule
     assert "auto-fill" in rule
 
 
-def test_each_lot_stands_on_a_repeating_sidewalk_and_the_sky_has_a_repeating_skyline():
-    lot = css_rule_for(".lot")
-    body = css_rule_for("body")
-
-    assert 'url("img/ground.png")' in lot
-    assert "repeat-x" in lot
-    assert 'url("img/skyline.png")' in body
-    assert "repeat-x" in body
-
-
-def test_the_art_is_shown_at_whole_multiples_of_its_pixels_without_blurring():
-    rule = css_rule_for(".art")
-
-    assert "width: 144px" in rule
-    assert "height: 144px" in rule
-    assert "image-rendering: pixelated" in rule
-
-
-def test_the_plate_is_legible_and_wraps_long_names():
-    rule = css_rule_for(".plate")
-
-    assert "background: #1f2937" in rule
-    assert "color: #ffffff" in rule
-    assert "overflow-wrap: anywhere" in rule
-    assert "min-height" in rule
-    assert contrast_ratio("#ffffff", "#1f2937") >= 7
-
-
-def test_every_image_the_css_uses_is_a_local_png_that_exists():
+def test_the_css_has_no_scenery_and_no_image():
     css = read_web_file("screen.css")
 
-    urls = re.findall(r"url\(([^)]*)\)", css)
+    for word in ["url(", "background-image", "image-rendering", "@import"]:
+        assert word not in css, word
 
-    assert urls, "o css não usa nenhuma imagem"
-    for url in urls:
-        match = re.fullmatch(r'"img/([a-z_]+\.png)"', url)
-        assert match, f"url fora do padrão: {url}"
-        assert (WEB_DIR / "img" / match.group(1)).is_file(), url
-    assert "data:" not in css
+
+def test_the_page_shows_no_scenery_no_characters_and_no_pixel_art_words():
+    for path in web_text_files():
+        text = path.read_text().lower()
+        for word in ["skyline", "building", "lot", "plate", "pixel"]:
+            assert not re.search(rf"\b{word}\b", text), f"{word} em {path.name}"
 
 
 def test_nothing_in_the_page_moves_or_makes_sound():
@@ -270,44 +257,77 @@ def test_nothing_in_the_page_moves_or_makes_sound():
             assert word not in text, f"{word} em {path.name}"
 
 
+def test_the_sheet_and_the_badge_are_legible_and_wrap_long_names():
+    sheet = css_rule_for(".sheet")
+    badge = css_rule_for(".badge")
+
+    assert "overflow-wrap: anywhere" in sheet
+    assert "min-height" in sheet
+    paper = declared(sheet, "background")
+    assert contrast_ratio(declared(sheet, "color"), paper) >= MIN_TEXT_CONTRAST
+    assert contrast_ratio(declared(badge, "color"), paper) >= MIN_TEXT_CONTRAST
+
+
 def test_the_main_script_builds_the_structure_of_the_contract():
     main = read_web_file("main.js")
 
-    assert 'getElementById("city")' in main
+    assert 'getElementById("folders")' in main
+    assert 'getElementById("folder-template")' in main
     assert "blocks" not in main
     for piece in [
-        '"building"',
-        '"lot"',
-        '"art art-state"',
-        '"art art-stale"',
-        '"plate"',
-        '"building-name"',
-        '"building-label"',
-        '"stale-tag"',
-        "aria-hidden",
+        '"data-name"',
+        '"data-state"',
+        '".folder-name"',
+        '".badge-label"',
     ]:
         assert piece in main, piece
 
 
-def test_the_stale_art_has_its_own_image_that_exists_and_is_not_a_state_image():
-    rule = css_rule_for(".art-stale")
-
-    assert 'background-image: url("img/stale.png")' in rule
-    assert (WEB_DIR / "img" / "stale.png").is_file()
-    for state in STATES_WITH_ART:
-        assert "stale.png" not in css_rule_for(f'[data-state="{state}"] .art-state')
+def symbol_ids():
+    return [f"icon-{state}" for state in STATES]
 
 
-def test_with_a_lost_connection_the_stale_art_replaces_the_state_art():
-    assert "visibility: hidden" in css_rule_for(".art-stale")
-    assert "visibility: visible" in css_rule_for('body[data-connection="lost"] .art-stale')
-    assert "visibility: hidden" in css_rule_for('body[data-connection="lost"] .art-state')
+def icon_grids():
+    html = read_web_file("index.html")
+    return {state: rasterize_symbol(html, f"icon-{state}") for state in STATES}
 
 
-def test_the_hidden_art_layer_is_never_display_none_so_the_image_is_already_loaded():
-    # com o servidor fora do ar a imagem de desatualizado não poderia mais ser baixada
-    css = read_web_file("screen.css")
-    for selector in [".art", ".art-state", ".art-stale"]:
-        assert "display: none" not in css_rule_for(selector), selector
-    for match in re.finditer(r"([^{}]*\.art[^{}]*)\{([^}]*)\}", css):
-        assert "display: none" not in match.group(2), match.group(1).strip()
+def test_each_state_has_its_own_icon_symbol_in_the_sprite():
+    html = read_web_file("index.html")
+    main = read_web_file("main.js")
+
+    for symbol_id in symbol_ids():
+        assert f'<symbol id="{symbol_id}"' in html, symbol_id
+    assert "#icon-" in main
+
+
+def test_the_icons_are_inline_in_the_page_so_they_are_loaded_before_the_connection_drops():
+    # com o servidor fora do ar não dá para baixar nada: todo <use> aponta para dentro da página
+    html = read_web_file("index.html")
+
+    uses = re.findall(r"<use\b[^>]*>", html)
+    assert uses
+    for use in uses:
+        assert re.search(r'\bhref="#icon-[a-z_]+"', use), use
+        assert "xlink" not in use, use
+    assert 'setAttribute("href", `#icon-' in read_web_file("main.js")
+
+
+@pytest.mark.parametrize(("first", "second"), list(combinations(STATES, 2)))
+def test_each_pair_of_icons_is_told_apart_by_silhouette(first, second):
+    grids = icon_grids()
+
+    assert silhouette_difference(grids[first], grids[second]) >= MIN_DIFFERENT_SHARE
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_the_icons_are_silhouettes_of_one_color_that_fill_a_quarter_of_the_frame(state):
+    html = read_web_file("index.html")
+    sprite = html[html.index("<symbol") : html.rindex("</symbol>")]
+    grid = icon_grids()[state]
+    filled = sum(cell for row in grid for cell in row) / (len(grid) * len(grid[0]))
+
+    assert filled >= MIN_FILLED_SHARE
+    assert not re.search(r"#[0-9a-fA-F]{3,6}", sprite)
+    for value in re.findall(r'\b(?:fill|stroke)="([^"]*)"', sprite):
+        assert value in {"none", "currentColor"}, value

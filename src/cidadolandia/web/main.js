@@ -1,57 +1,42 @@
 import { nextConnection, planUpdate } from "./state.js";
 import { startWatcher } from "./watcher.js";
 
-const list = document.getElementById("city");
+const list = document.getElementById("folders");
+const template = document.getElementById("folder-template");
 const statusMessage = document.getElementById("status-message");
 const banner = document.getElementById("connection-banner");
 
 let connection = "connecting";
 
 // nome do projeto -> o que está na tela para ele
-const buildings = new Map();
+const folders = new Map();
 
-function createDiv(className) {
-  const element = document.createElement("div");
-  element.className = className;
-  return element;
+function createFolder(project) {
+  // o modelo já traz o ícone e a marca de desatualizado: a pasta só ganha nome e estado
+  const element = template.content.firstElementChild.cloneNode(true);
+  element.setAttribute("data-name", project.name);
+  element.querySelector(".folder-name").textContent = project.name;
+  return {
+    element,
+    label: element.querySelector(".badge-label"),
+    icon: element.querySelector("use"),
+    name: project.name,
+  };
 }
 
-function createBuilding(project) {
-  const element = document.createElement("li");
-  element.className = "building";
-  element.dataset.name = project.name;
-  // o desenho é enfeite: quem lê a tela lê só a placa
-  const lot = createDiv("lot");
-  lot.setAttribute("aria-hidden", "true");
-  // as duas camadas já nascem no DOM: a de desatualizado precisa estar carregada antes de o servidor cair
-  lot.append(createDiv("art art-state"), createDiv("art art-stale"));
-  const plate = createDiv("plate");
-  const name = document.createElement("span");
-  name.className = "building-name";
-  name.textContent = project.name;
-  const label = document.createElement("span");
-  label.className = "building-label";
-  // só aparece com a conexão perdida, pelo css
-  const staleTag = document.createElement("span");
-  staleTag.className = "stale-tag";
-  staleTag.textContent = "desatualizado";
-  plate.append(name, label, staleTag);
-  element.append(lot, plate);
-  return { element, label, name: project.name };
+function showState(folder, project) {
+  folder.state = project.state;
+  folder.text = project.label;
+  folder.element.setAttribute("data-state", project.state);
+  folder.icon.setAttribute("href", `#icon-${project.state}`);
+  folder.label.textContent = project.label;
 }
 
-function showState(building, project) {
-  building.state = project.state;
-  building.text = project.label;
-  building.element.dataset.state = project.state;
-  building.label.textContent = project.label;
-}
-
-// só move o que está fora do lugar, para prédios sem mudança não serem tocados
+// só move o que está fora do lugar, para pastas sem mudança não serem tocadas (e o foco ficar onde está)
 function arrange(order) {
   let cursor = list.firstElementChild;
   for (const name of order) {
-    const { element } = buildings.get(name);
+    const { element } = folders.get(name);
     if (element === cursor) {
       cursor = cursor.nextElementSibling;
     } else {
@@ -61,7 +46,7 @@ function arrange(order) {
 }
 
 function render(projects) {
-  const shown = [...buildings.values()].map(({ name, state, text }) => ({
+  const shown = [...folders.values()].map(({ name, state, text }) => ({
     name,
     state,
     label: text,
@@ -69,16 +54,16 @@ function render(projects) {
   const plan = planUpdate(shown, projects);
 
   for (const name of plan.remove) {
-    buildings.get(name).element.remove();
-    buildings.delete(name);
+    folders.get(name).element.remove();
+    folders.delete(name);
   }
   for (const project of plan.create) {
-    const building = createBuilding(project);
-    showState(building, project);
-    buildings.set(project.name, building);
+    const folder = createFolder(project);
+    showState(folder, project);
+    folders.set(project.name, folder);
   }
   for (const project of plan.update) {
-    showState(buildings.get(project.name), project);
+    showState(folders.get(project.name), project);
   }
   arrange(plan.order);
 }
@@ -87,7 +72,7 @@ function showStatusMessage() {
   if (connection === "connecting") {
     statusMessage.textContent = "Conectando ao servidor…";
     statusMessage.hidden = false;
-  } else if (connection === "connected" && buildings.size === 0) {
+  } else if (connection === "connected" && folders.size === 0) {
     statusMessage.textContent = "Nenhum projeto cadastrado.";
     statusMessage.hidden = false;
   } else {
@@ -95,7 +80,7 @@ function showStatusMessage() {
   }
 }
 
-// com a conexão perdida os prédios ficam como estavam, só marcados como desatualizados pelo css
+// com a conexão perdida as pastas ficam como estavam, só marcadas como desatualizadas pelo css
 function setConnection(outcome) {
   connection = nextConnection(connection, outcome);
   document.body.dataset.connection = connection;

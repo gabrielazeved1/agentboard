@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from cidadolandia.config import Config, Project
 from cidadolandia.tracker import Tracker
 
 EVENTS_DIR = Path(__file__).parent / "fixtures" / "events"
+FAKE_TMUX = Path(__file__).parent / "fake_tmux.py"
 
 
 def load_event(name, **overrides):
@@ -66,3 +68,58 @@ def client(config, tracker):
 
 def post_event(client, fixture_name, **overrides):
     return client.post("/events", json=load_event(fixture_name, **overrides))
+
+
+class FakeTmuxScenario:
+    def __init__(self, path, log_path):
+        self.path = path
+        self.log_path = log_path
+
+    def update(self, **changes):
+        scenario = json.loads(self.path.read_text())
+        scenario.update(changes)
+        self.path.write_text(json.dumps(scenario))
+
+    def calls(self):
+        if not self.log_path.exists():
+            return []
+        return [json.loads(line) for line in self.log_path.read_text().splitlines()]
+
+
+@pytest.fixture
+def fake_tmux_scenario(tmp_path, config, api_dir):
+    site_dir = config.projects[1].path
+    scenario = {
+        "version": "tmux 3.4",
+        "server": True,
+        "sessions": [
+            {"name": "api-dev", "path": str(api_dir), "columns": 200, "rows": 50, "status": "on"},
+            {
+                "name": "api-testes",
+                "path": str(api_dir / "src"),
+                "columns": 120,
+                "rows": 40,
+                "status": "on",
+            },
+            {"name": "site-dev", "path": str(site_dir), "columns": 100, "rows": 30, "status": "on"},
+        ],
+    }
+    path = tmp_path / "cenario.json"
+    path.write_text(json.dumps(scenario))
+    return FakeTmuxScenario(path, tmp_path / "tmux.log")
+
+
+# o servidor chama o tmux com ambiente limpo, então os caminhos do cenário ficam dentro do script
+@pytest.fixture
+def fake_tmux(tmp_path, fake_tmux_scenario):
+    executable = tmp_path / "bin" / "tmux"
+    executable.parent.mkdir()
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import os, runpy\n"
+        f"os.environ['FAKE_TMUX_SCENARIO'] = {str(fake_tmux_scenario.path)!r}\n"
+        f"os.environ['FAKE_TMUX_LOG'] = {str(fake_tmux_scenario.log_path)!r}\n"
+        f"runpy.run_path({str(FAKE_TMUX)!r}, run_name='__main__')\n"
+    )
+    executable.chmod(0o755)
+    return executable

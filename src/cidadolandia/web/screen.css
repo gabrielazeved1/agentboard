@@ -1,6 +1,7 @@
 /* medidas, cores e estrutura da tela de pastas: specs/004-tela-pastas/contracts/folder-screen.md */
+/* !important: #counts e .count definem display, e sem ele o atributo hidden perderia */
 [hidden] {
-  display: none;
+  display: none !important;
 }
 
 body {

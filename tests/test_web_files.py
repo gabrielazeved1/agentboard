@@ -130,6 +130,13 @@ def test_the_banner_starts_hidden_with_the_exact_texts():
     assert "Conectando ao servidor…" in html
 
 
+def test_the_hidden_attribute_wins_over_the_display_of_the_counts_and_the_banner():
+    # #counts e .count definem display, e um seletor de id ou classe vence [hidden] sem !important
+    rule = css_rule_for("[hidden]")
+
+    assert declared(rule, "display") == "none !important"
+
+
 def test_the_banner_has_its_colors_and_the_lost_connection_has_a_rule():
     banner = css_rule_for("#connection-banner")
 
@@ -153,12 +160,15 @@ def test_a_stale_folder_has_its_own_look_apart_from_the_states():
             assert "dashed" not in match.group(1), state
 
 
-def test_with_a_lost_connection_the_folders_are_marked_stale():
+def test_with_a_lost_connection_the_folders_and_the_counts_are_marked_stale():
     css = read_web_file("screen.css")
 
     assert re.search(r'(?m)^body\[data-connection="lost"\] \.folder\s*\{', css)
     assert "dashed" in css_rule_for('body[data-connection="lost"] #counts')
     assert re.search(r'(?m)^body\[data-connection="lost"\] \.stale-tag\s*\{', css)
+    # o aviso é o próprio #connection-banner, que o main.js mostra tirando o hidden
+    assert 'id="connection-banner"' in read_web_file("index.html")
+    assert "connection-banner" in read_web_file("main.js")
 
 
 def test_the_stale_tag_is_hidden_unless_the_connection_is_lost():

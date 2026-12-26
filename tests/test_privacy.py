@@ -58,7 +58,21 @@ def test_the_state_and_the_page_never_show_the_marker_or_the_project_folder(
     tracker = Tracker(["api"], silence_seconds=300, clock=clock)
     app = create_app(config, tracker, write=lambda text: None)
     cwd = str(project_dir if registered else "/pasta/de/fora")
-    paths = ["/state", "/", "/screen.css", "/state.js", "/watcher.js", "/main.js", "/colors.js"]
+    paths = [
+        "/state",
+        "/",
+        "/screen.css",
+        "/state.js",
+        "/watcher.js",
+        "/main.js",
+        "/colors.js",
+        "/terminal.html",
+        "/terminals.js",
+        "/terminal.js",
+        "/terminal-link.js",
+        "/terminal-socket.js",
+        "/terminal.css",
+    ]
     answers = []
 
     with caplog.at_level(logging.DEBUG), TestClient(app, base_url="http://127.0.0.1") as client:

@@ -82,7 +82,7 @@ lado escravo de um PTY, `start_new_session=True` e um ambiente limpo.
   "tmux antigo" (FR-023), sem tentar o `attach`. A leitura aceita `3.4`, `3.3a`, `next-3.5` e `master`
   (este último vale como novo).
 - Barra de status: o PTY tem `window_height` mais as linhas de `status`, lidas por
-  `tmux show-options -v -A -t =<nome> status` (valores `off`, `on`, `2` a `5`). Assim a barra aparece como no
+  `tmux -u show-options -v -A -t =<nome>: status` (valores `off`, `on`, `2` a `5`). Assim a barra aparece como no
   terminal (FR-003) e a janela cabe inteira. **(verificar com tmux real)**
 - Tamanho: o `ioctl(TIOCSWINSZ)` ajusta o PTY antes de iniciar o cliente. Sem terminal de controle, o kernel não manda
   `SIGWINCH` ao cliente, então uma mudança de tamanho **reinicia o cliente** com o tamanho novo (a página recebe

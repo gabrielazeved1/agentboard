@@ -112,8 +112,8 @@ comando montada. O ambiente é `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMUX_TMPDIR`, 
 | Para quê | Argumentos (depois do executável `tmux`) | Limite |
 | --- | --- | --- |
 | versão | `-V` | 2 s |
-| listar | `list-sessions -F #{session_name}\t#{window_width}\t#{window_height}\t#{pane_current_path}` | 2 s |
-| barra de status | `show-options -v -A -t =<nome> status` | 2 s |
+| listar | `-u list-sessions -F #{session_name}\t#{window_width}\t#{window_height}\t#{pane_current_path}` | 2 s |
+| barra de status | `-u show-options -v -A -t =<nome>: status` | 2 s |
 | ver | `-u -T 256,RGB attach-session -r -f ignore-size -t =<nome>` | até a conexão fechar |
 
 Não existe nenhum outro comando do tmux no servidor: nada de `send-keys`, `kill-session`, `new-session`, `resize-*`, `select-*`.

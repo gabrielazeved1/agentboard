@@ -7,8 +7,11 @@ o cenário vem do arquivo json apontado por FAKE_TMUX_SCENARIO e cada chamada
 
 import json
 import os
+import select
+import signal
 import sys
 import time
+import tty
 
 UNEXPECTED = "fake tmux: argumento inesperado"
 LIST_FORMAT = "#{session_name}\t#{window_width}\t#{window_height}\t#{pane_current_path}"
@@ -55,11 +58,12 @@ def show_status_option(scenario, arguments):
         len(arguments) == 5
         and arguments[:3] == ["-v", "-A", "-t"]
         and arguments[3].startswith("=")
+        and arguments[3].endswith(":")
         and arguments[4] == "status"
     )
     if not well_formed:
         return fail(UNEXPECTED, 2)
-    name = arguments[3][1:]
+    name = arguments[3][1:-1]
     for session in scenario["sessions"]:
         if session["name"] == name:
             print(session.get("status", "on"))
@@ -67,9 +71,79 @@ def show_status_option(scenario, arguments):
     return fail("can't find session", 1)
 
 
+ATTACH_ARGUMENTS = ["-u", "-T", "256,RGB", "attach-session", "-r", "-f", "ignore-size", "-t"]
+POLL_SECONDS = 0.05
+
+
+def session_exists(name):
+    return any(session["name"] == name for session in read_scenario()["sessions"])
+
+
+# imita o cliente do tmux: pinta a saída do cenário no tamanho do terminal que recebeu e fica
+# anotando o que chega no stdin, para o teste provar que nada chega
+def attach_session(scenario, argv):
+    well_formed = (
+        len(argv) == len(ATTACH_ARGUMENTS) + 1
+        and argv[:-1] == ATTACH_ARGUMENTS
+        and argv[-1].startswith("=")
+    )
+    if not well_formed:
+        return fail(UNEXPECTED, 2)
+    name = argv[-1][1:]
+    if not session_exists(name):
+        return fail("can't find session: " + name, 1)
+    if not os.isatty(0):
+        return fail("open terminal failed: not a terminal", 3)
+    columns, rows = os.get_terminal_size(0)
+    write_log({"event": "size", "pid": os.getpid(), "columns": columns, "rows": rows})
+    ignored = signal.SIG_IGN if scenario.get("ignore_sigterm") else None
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, ignored or stop_after_logging_termination)
+    tty.setraw(0)
+    for text in scenario.get("attach_output", []):
+        shown = text.format(columns=columns, rows=rows, marker=scenario.get("marker", ""))
+        os.write(1, shown.encode())
+    return wait_for_the_session_to_end(name)
+
+
+def stop_after_logging_termination(number, frame):
+    write_log({"event": "terminated", "pid": os.getpid()})
+    os._exit(0)
+
+
+def wait_for_the_session_to_end(name):
+    while True:
+        try:
+            ready, _, _ = select.select([0], [], [], POLL_SECONDS)
+            received = os.read(0, 4096) if ready else b""
+        except OSError:
+            return 0
+        if ready and not received:
+            return 0
+        if received:
+            write_log({"event": "stdin", "pid": os.getpid(), "hex": received.hex()})
+        if not session_exists(name):
+            write_log({"event": "ended", "pid": os.getpid()})
+            return 0
+
+
 def main(argv):
     scenario = read_scenario()
-    write_log({"argv": argv, "has_tmux_env": "TMUX" in os.environ, "term": os.environ.get("TERM")})
+    write_log(
+        {
+            "argv": argv,
+            "pid": os.getpid(),
+            "has_tmux_env": "TMUX" in os.environ,
+            "term": os.environ.get("TERM"),
+        }
+    )
+    if "attach-session" in argv:
+        return attach_session(scenario, argv)
+    # os comandos de leitura levam -u, como o servidor os chama
+    if argv[:1] == ["-u"] and argv[1:2] in (["list-sessions"], ["show-options"]):
+        argv = argv[1:]
+    elif argv[:1] in (["list-sessions"], ["show-options"]):
+        return fail(UNEXPECTED + " (faltou -u)", 2)
     if argv == ["-V"]:
         print(scenario.get("version", "tmux 3.4"))
         return 0

@@ -34,6 +34,9 @@ class Listing:
     sessions: list
 
 
+# -u nos comandos de leitura: sem um idioma UTF-8 no ambiente o tmux troca os acentos do nome da
+# sessão por "_" e o nome deixa de casar. o alvo do show-options é de painel, então "=nome:" (o ":"
+# é obrigatório: sem ele o tmux responde "no such session") e continua pedindo o nome exato
 # sem TMUX o cliente não acha que está dentro de outro tmux, e o terminal fixo deixa as cores certas
 def clean_env():
     env = {name: os.environ[name] for name in KEPT_VARIABLES if name in os.environ}
@@ -115,7 +118,7 @@ class Tmux:
         if state != "ok":
             return Listing(state, [])
         try:
-            code, output, error = await self.run("list-sessions", "-F", LIST_FORMAT)
+            code, output, error = await self.run("-u", "list-sessions", "-F", LIST_FORMAT)
         except TimeoutError:
             return Listing("no_server", [])
         except OSError:
@@ -128,7 +131,9 @@ class Tmux:
 
     async def status_lines(self, name):
         try:
-            code, output, _ = await self.run("show-options", "-v", "-A", "-t", f"={name}", "status")
+            code, output, _ = await self.run(
+                "-u", "show-options", "-v", "-A", "-t", f"={name}:", "status"
+            )
         except (TimeoutError, OSError) as error:
             logger.error("tmux show-options failed with %s", type(error).__name__)
             return 1

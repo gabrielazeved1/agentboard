@@ -84,10 +84,37 @@ class FakeTmuxScenario:
         scenario.update(changes)
         self.path.write_text(json.dumps(scenario))
 
-    def calls(self):
+    def entries(self):
         if not self.log_path.exists():
             return []
         return [json.loads(line) for line in self.log_path.read_text().splitlines()]
+
+    def calls(self):
+        return [entry for entry in self.entries() if "argv" in entry]
+
+    # um item por cliente que o servidor abriu: o que ele pediu, o tamanho que viu e o que recebeu
+    def attached(self):
+        entries = self.entries()
+        clients = []
+        for call in self.calls():
+            if "attach-session" not in call["argv"]:
+                continue
+            mine = [entry for entry in entries if entry.get("pid") == call["pid"]]
+            sizes = [(e["columns"], e["rows"]) for e in mine if e.get("event") == "size"]
+            clients.append(
+                {
+                    "pid": call["pid"],
+                    "argv": call["argv"],
+                    "has_tmux_env": call["has_tmux_env"],
+                    "size": sizes[0] if sizes else None,
+                    "stdin": b"".join(
+                        bytes.fromhex(e["hex"]) for e in mine if e.get("event") == "stdin"
+                    ),
+                    "terminated": any(e.get("event") == "terminated" for e in mine),
+                    "ended": any(e.get("event") == "ended" for e in mine),
+                }
+            )
+        return clients
 
 
 @pytest.fixture
@@ -96,6 +123,12 @@ def fake_tmux_scenario(tmp_path, config, api_dir):
     scenario = {
         "version": "tmux 3.4",
         "server": True,
+        "attach_output": [
+            "olá ação ✓\r\n",
+            "\x1b[38;2;255;100;0mlaranja\x1b[0m\r\n",
+            "\x1b[5;10H",
+            "tamanho {columns}x{rows}\r\n",
+        ],
         "sessions": [
             {"name": "api-dev", "path": str(api_dir), "columns": 200, "rows": 50, "status": "on"},
             {

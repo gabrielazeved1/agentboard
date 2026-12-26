@@ -112,6 +112,7 @@ def test_list_sessions_asks_for_the_exact_format(fake_tmux, fake_tmux_scenario):
     assert [c["argv"] for c in fake_tmux_scenario.calls()] == [
         ["-V"],
         [
+            "-u",
             "list-sessions",
             "-F",
             f"#{{session_name}}{TAB}#{{window_width}}{TAB}#{{window_height}}{TAB}#{{pane_current_path}}",
@@ -204,11 +205,12 @@ def test_status_lines_asks_for_the_exact_session(fake_tmux, fake_tmux_scenario):
     run(Tmux(str(fake_tmux)).status_lines("ação 1"))
 
     assert fake_tmux_scenario.calls()[-1]["argv"] == [
+        "-u",
         "show-options",
         "-v",
         "-A",
         "-t",
-        "=ação 1",
+        "=ação 1:",
         "status",
     ]
 

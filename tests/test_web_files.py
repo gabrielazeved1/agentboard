@@ -12,8 +12,7 @@ STATE_COLORS = {
 }
 
 
-# watcher.js entra aqui quando nascer, na história 2
-SCRIPTS = ["state.js", "main.js"]
+SCRIPTS = ["state.js", "watcher.js", "main.js"]
 
 
 def read_web_file(name):

@@ -1,4 +1,5 @@
-import { parseSnapshot, planUpdate } from "./state.js";
+import { planUpdate } from "./state.js";
+import { startWatcher } from "./watcher.js";
 
 const list = document.getElementById("blocks");
 const statusMessage = document.getElementById("status-message");
@@ -65,8 +66,26 @@ function render(projects) {
   statusMessage.textContent = "Nenhum projeto cadastrado.";
 }
 
-const response = await fetch("/state", { cache: "no-store" });
-if (!response.ok) {
-  throw new Error(`o servidor respondeu ${response.status}`);
+async function fetchSnapshot(signal) {
+  const response = await fetch("/state", { cache: "no-store", signal });
+  if (!response.ok) {
+    throw new Error(`o servidor respondeu ${response.status}`);
+  }
+  return response.json();
 }
-render(parseSnapshot(await response.json()));
+
+const watcher = startWatcher({
+  fetchSnapshot,
+  onSnapshot: render,
+  // a história 3 mostra o aviso de conexão perdida
+  onFailure: () => {},
+  setTimer: (callback, delay) => setTimeout(callback, delay),
+  clearTimer: (timer) => clearTimeout(timer),
+});
+
+// com a aba em segundo plano o navegador atrasa os temporizadores
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    watcher.pollNow();
+  }
+});

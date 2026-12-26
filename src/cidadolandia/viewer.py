@@ -50,7 +50,8 @@ class Viewer:
     async def wait_until_exit(self):
         return await self.process.wait()
 
-    # só encerra o processo que este objeto abriu: primeiro pede com calma, depois força
+    # só encerra o processo que este objeto abriu: primeiro pede com calma, depois força.
+    # se a tarefa for cancelada no meio (o servidor está parando), não há tempo de esperar: força já
     async def close(self):
         if self.master_open:
             self.master_open = False
@@ -59,14 +60,26 @@ class Viewer:
         if self.process.returncode is not None:
             return
         try:
+            await self.wait_then_force()
+        except asyncio.CancelledError:
+            self.force_exit()
+            raise
+
+    async def wait_then_force(self):
+        try:
             await asyncio.wait_for(self.process.wait(), GRACE_SECONDS)
         except TimeoutError:
             self.process.terminate()
             try:
                 await asyncio.wait_for(self.process.wait(), GRACE_SECONDS)
             except TimeoutError:
-                self.process.kill()
+                self.force_exit()
                 await self.process.wait()
+
+    def force_exit(self):
+        # o processo pode ter saído entre a última conferência e agora
+        with contextlib.suppress(ProcessLookupError):
+            self.process.kill()
 
 
 @contextlib.asynccontextmanager

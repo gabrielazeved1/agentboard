@@ -241,10 +241,20 @@ export function createTerminalPanel({
     }
   }
 
-  function open(project, opener = null) {
-    current = { project, opener };
+  // o iframe volta a uma página vazia: o terminal da sessão e o token no endereço dele saem da tela
+  function clearSessions() {
+    for (const entry of buttons.values()) {
+      entry.item.remove();
+    }
+    buttons.clear();
     plan = [];
     chosen = null;
+    elements.frame.setAttribute("src", "about:blank");
+  }
+
+  function open(project, opener = null) {
+    current = { project, opener };
+    clearSessions();
     elements.project.textContent = project;
     elements.panel.hidden = false;
     elements.message.hidden = true;
@@ -253,8 +263,10 @@ export function createTerminalPanel({
     return refresh(begin());
   }
 
+  // o token fica na memória: reabrir o quadro na mesma página não pede de novo
   function close() {
     begin();
+    clearSessions();
     elements.panel.hidden = true;
     const opener = current?.opener;
     current = null;

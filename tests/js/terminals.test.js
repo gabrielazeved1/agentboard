@@ -582,3 +582,77 @@ test("the fullscreen button does nothing while no session is chosen", async () =
 
   assert.deepEqual(opened, []);
 });
+
+test("closing the panel blanks the frame and clears the session buttons", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  fake.elements.close.dispatch("click");
+
+  assert.equal(fake.elements.frame.getAttribute("src"), "about:blank");
+  assert.deepEqual(buttonNames(fake), []);
+  assert.equal(fake.elements.panel.hidden, true);
+});
+
+test("after closing, no new request for the sessions is made", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  fake.elements.close.dispatch("click");
+  const before = fake.calls.sessions.length;
+
+  await settle();
+
+  assert.equal(fake.calls.sessions.length, before);
+  assert.equal(fake.timers.pendingPolls(), 0);
+});
+
+test("opening the same folder again starts from the first session and asks for the current list", async () => {
+  const { fake, panel } = await openWithSessions(SESSIONS);
+  fake.elements.buttons.children[1].firstElementChild.dispatch("click");
+  fake.elements.close.dispatch("click");
+  fake.state.sessions = [{ name: "api-novo", columns: 80, rows: 24 }, ...SESSIONS];
+  const before = fake.calls.sessions.length;
+
+  await openAndSettle(panel, "api");
+
+  assert.equal(fake.calls.sessions.length, before + 1);
+  assert.deepEqual(buttonNames(fake), ["api-novo", "api-dev", "api-testes"]);
+  assert.deepEqual(pressed(fake), ["api-novo"]);
+  assert.equal(
+    fake.elements.frame.getAttribute("src"),
+    `terminal.html#project=api&session=api-novo&token=${TOKEN}&embed=1`,
+  );
+});
+
+test("the token stays in memory after closing, so reopening does not ask for it again", async () => {
+  const { fake, panel } = await openWithSessions(SESSIONS);
+  fake.elements.close.dispatch("click");
+
+  await openAndSettle(panel, "api");
+
+  assert.equal(fake.elements.form.hidden, true);
+  assert.equal(fake.elements.session.hidden, false);
+  assert.equal(fake.calls.sessions.at(-1).token, TOKEN);
+});
+
+test("opening another folder with the panel open stops the old watch and starts the new one", async () => {
+  const { fake, panel } = await openWithSessions(SESSIONS);
+  const otherSessions = [{ name: "site-dev", columns: 100, rows: 30 }];
+
+  fake.state.sessions = otherSessions;
+  await openAndSettle(panel, "site");
+
+  assert.equal(fake.elements.project.textContent, "site");
+  assert.deepEqual(buttonNames(fake), ["site-dev"]);
+  assert.equal(fake.timers.pendingPolls(), 1);
+  fake.timers.fireNextPoll();
+  await settle();
+  assert.equal(fake.calls.sessions.at(-1).project, "site");
+  assert.equal(fake.calls.sessions.filter((call) => call.project === "api").length, 1);
+});
+
+test("the blanked frame no longer carries the token in its address", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  fake.elements.close.dispatch("click");
+
+  assert.equal(fake.elements.frame.getAttribute("src").includes(TOKEN), false);
+});

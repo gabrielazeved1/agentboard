@@ -220,7 +220,7 @@ tocado no instante do evento, e não com cronômetro:
 15. **Confirmado** (SC-004 e SC-005): servidor parado, a faixa de conexão perdida apareceu em até 2 s (limite de
     5 s). Servidor religado, a faixa sumiu em até 2 s (limite de 10 s), sem recarregar a página.
 16. **Confirmado**: a aba Rede só mostrou os arquivos da página e o `GET /state`, sem pedido para outro endereço.
-    Outra máquina: não testei de um aparelho de fora. Pelo IP da rede (`192.168.1.5`), a partir do próprio
+    Outra máquina: não testei de um aparelho de fora. Pelo IP da rede (`<ip-da-rede>`), a partir do próprio
     computador, o `curl` saiu com o código 7 (conexão recusada), e o servidor escuta só em `127.0.0.1`.
 17. **Confirmado** (passo 8, com o Claude Code de verdade, no servidor real): o bloco acompanhou `trabalhando`
     (azul) durante os comandos, `esperando você` (âmbar) enquanto havia uma pergunta aberta, e `parado` (verde)

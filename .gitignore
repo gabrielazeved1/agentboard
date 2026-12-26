@@ -6,3 +6,6 @@ __pycache__/
 
 # configuração real: tem caminhos da máquina. o exemplo fica no git.
 cidadolandia.toml
+
+# configurações do editor
+.vscode/

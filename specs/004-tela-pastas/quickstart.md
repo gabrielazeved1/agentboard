@@ -33,8 +33,8 @@ ls art 2>&1
 git grep -n -i "pixel\|skyline\|prédio\|cidade em" -- src tests
 ```
 
-Esperado: a pasta `web` só com `index.html`, `main.js`, `state.js`, `watcher.js` e `screen.css`; `art` não
-existe; e nenhuma linha de código ou de teste que fale de pixel art, prédio ou cidade (só a palavra
+Esperado: a pasta `web` só com `index.html`, `main.js`, `state.js`, `colors.js`, `watcher.js` e `screen.css`; `art`
+sem nenhum arquivo versionado (pode sobrar a pasta `__pycache__`, que o git ignora); e nenhuma linha de código ou de teste que fale de pixel art, prédio ou cidade (só a palavra
 "Cidadolândia", que é o nome do projeto).
 
 ## 3. Os arquivos servidos
@@ -141,16 +141,16 @@ rede, e a conexão é recusada.
 
 ## Resultado
 
-### 2026-12-26, depois das histórias 1 a 6 (a remoção do pixel art, fase 9, ainda não foi feita)
+### 2026-12-26, depois das histórias 1 a 6 e da remoção do pixel art
 
 Servidor real com 12 projetos (um com 53 letras no nome) e Firefox sem janela, comandado pelo Marionette, no
 mesmo computador, com a janela em 1280×720. Estados criados com os eventos de exemplo da feature 001.
 
 | Passo | Resultado |
 | --- | --- |
-| 1. Testes, lint e formato | `pytest` 346 passaram, `node --test` 96 passaram, `ruff check` e `ruff format --check` limpos |
-| 2. O pixel art saiu | **não verificado**: é a fase 9 |
-| 3. Arquivos servidos | `200 text/html` para `/`, `400` para `Host` não local, `/state` igual ao de antes. `/img/working.png` ainda dá `200`, porque a pasta `img` sai na fase 9; **refazer depois dela** (esperado `404`) |
+| 1. Testes, lint e formato | no fim, `pytest` 248 passaram (eram 304 antes: saíram os testes das imagens e da arte), `node --test` 96 passaram (eram 52), `ruff check` e `ruff format --check` limpos |
+| 2. O pixel art saiu | feito na fase 9: `web` só com os 6 arquivos esperados, `git ls-files art` vazio (sobrou `art/__pycache__`, ignorado pelo git e não apagado de propósito), e o `git grep` só acha a regra de registro de imagens do `CLAUDE.md`, os testes dessa regra e o teste que proíbe palavras de pixel art na tela |
+| 3. Arquivos servidos | `200 text/html` para `/`, `400` para `Host` não local, `/state` igual ao de antes. `/img/working.png` dava `200` antes da fase 9 e, refeito depois dela no servidor real, dá `404`; `/colors.js` dá `200 text/javascript` |
 | 4.1 a 4.3 | 12 pastas na janela de 1280×720 sem rolar, 12 cores distintas, o nome comprido quebra em três linhas dentro da pasta sem empurrar as outras |
 | 4.4 | recarregar a página manteve as 12 cores; o `localStorage` tem só a chave `cidadolandia.cores`, com 12 nomes. **Não verificado**: trocar a ordem dos `[[project]]`, o 13º projeto e renomear um projeto (cobertos pelos testes de `assignColors`) |
 | 4.5 | a aba de rede mostrou só `/`, `screen.css`, `main.js`, `colors.js`, `state.js`, `watcher.js`, `/state` e o `favicon.ico`; nenhuma imagem |

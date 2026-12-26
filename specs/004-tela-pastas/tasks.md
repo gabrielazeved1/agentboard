@@ -200,8 +200,8 @@ description: "Lista de tarefas: tela de pastas"
 ## Phase 10: Polish & Cross-Cutting Concerns
 
 - [X] T045 [P] Reler `specs/004-tela-pastas/spec.md`, `plan.md` e `contracts/folder-screen.md` contra o que ficou no código e anotar qualquer diferença. Se houver, corrigir o documento ou abrir uma tarefa de correção com teste, e dizer qual.
-- [ ] T046 Rodar de novo `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e `.venv/bin/ruff format --check .` na ponta final, com contagem de testes comparada à de T001 (o `pytest` cai pelos testes removidos, o `node` sobe). Mostrar o resultado.
-- [ ] T047 Marcar as tarefas feitas neste arquivo e commitar o que sobrar com `docs: marca a tela de pastas como feita`. Não abrir pull request nem fazer push sem você pedir.
+- [X] T046 Rodar de novo `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e `.venv/bin/ruff format --check .` na ponta final, com contagem de testes comparada à de T001 (o `pytest` cai pelos testes removidos, o `node` sobe). Mostrar o resultado.
+- [X] T047 Marcar as tarefas feitas neste arquivo e commitar o que sobrar com `docs: marca a tela de pastas como feita`. Não abrir pull request nem fazer push sem você pedir.
 
 ---
 

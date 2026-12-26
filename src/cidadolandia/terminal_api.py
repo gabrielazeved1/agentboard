@@ -80,9 +80,17 @@ async def browser_spoke(websocket):
     return message["type"] != "websocket.disconnect"
 
 
+# o cliente do tmux só sai da tela alternativa quando está saindo. nessa hora ele limpa a tela e
+# escreve "[exited]", o que apagaria o último conteúdo: dali em diante nada mais é repassado
+LEAVE_ALTERNATE_SCREEN = b"\x1b[?1049l"
+
+
 async def send_the_screen(websocket, viewer):
+    leaving = False
     async for chunk in viewer.read_chunks():
-        await websocket.send_bytes(chunk)
+        leaving = leaving or LEAVE_ALTERNATE_SCREEN in chunk
+        if not leaving:
+            await websocket.send_bytes(chunk)
 
 
 def add_terminal_routes(

@@ -529,3 +529,38 @@ def test_only_one_check_runs_at_a_time_for_a_terminal(
 
     # com 0,5 s por consulta e 0,2 s de intervalo, uma de cada vez dá no máximo 2 em 1,2 s
     assert after - before <= 2
+
+
+def test_the_exit_screen_of_the_tmux_client_never_reaches_the_browser(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+
+        fake_tmux_scenario.remove_session("api-dev")
+        frames = Frames(websocket).until(lambda f: False)
+
+    # o tmux limpa a tela e escreve "[exited]" ao sair: isso apagaria o último conteúdo
+    assert b"[exited]" not in frames.data
+    assert b"\x1b[?1049l" not in frames.data
+    assert b"\x1b[2J" not in frames.data
+    assert {"type": "ended"} in frames.texts
+    assert frames.closed_with == 1000
+
+
+def test_nothing_after_the_exit_screen_is_forwarded_either(
+    terminal_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    fake_tmux_scenario.update(
+        exit_output=["\x1b[?1049l", "[exited]\r\n", "mais um trecho\r\n"],
+    )
+    with connect(terminal_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        fake_tmux_scenario.remove_session("api-dev")
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert b"[exited]" not in frames.data
+    assert b"mais um trecho" not in frames.data
+    assert frames.closed_with == 1000

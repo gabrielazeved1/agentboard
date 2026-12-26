@@ -113,7 +113,11 @@ def attach_session(scenario, argv):
     for text in scenario.get("attach_output", []):
         shown = text.format(columns=columns, rows=rows, marker=scenario.get("marker", ""))
         os.write(1, shown.encode())
-    return wait_for_the_session_to_end(name, stubborn=bool(scenario.get("ignore_sigterm")))
+    return wait_for_the_session_to_end(
+        name,
+        stubborn=bool(scenario.get("ignore_sigterm")),
+        exit_output=scenario.get("exit_output", []),
+    )
 
 
 def stop_after_logging_termination(number, frame):
@@ -122,7 +126,7 @@ def stop_after_logging_termination(number, frame):
 
 
 # um cliente teimoso não sai nem quando o terminal some: só o kill o derruba
-def wait_for_the_session_to_end(name, stubborn=False):
+def wait_for_the_session_to_end(name, stubborn=False, exit_output=()):
     while True:
         try:
             ready, _, _ = select.select([0], [], [], POLL_SECONDS)
@@ -140,6 +144,9 @@ def wait_for_the_session_to_end(name, stubborn=False):
         if received:
             write_log({"event": "stdin", "pid": os.getpid(), "hex": received.hex()})
         if not session_exists(name):
+            # o tmux de verdade limpa a tela, sai da tela alternativa e escreve "[exited]"
+            for text in exit_output:
+                os.write(1, text.encode())
             write_log({"event": "ended", "pid": os.getpid()})
             return 0
 

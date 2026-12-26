@@ -147,6 +147,8 @@ def fake_tmux_scenario(tmp_path, config, api_dir):
             "\x1b[5;10H",
             "tamanho {columns}x{rows}\r\n",
         ],
+        # o que o tmux 3.8 escreve ao sair porque a sessão acabou (capturado de um cliente real)
+        "exit_output": ["\x1b[H\x1b[2J\x1b[?12l\x1b[?1049l\x1b[23;0;0t[exited]\r\n"],
         "sessions": [
             {"name": "api-dev", "path": str(api_dir), "columns": 200, "rows": 50, "status": "on"},
             {

@@ -141,5 +141,33 @@ rede, e a conexão é recusada.
 
 ## Resultado
 
-Quando a implementação estiver pronta, registre aqui a data e o que viu em cada passo, no estilo das
-verificações das features 002 e 003.
+### 2026-12-26, depois das histórias 1 a 6 (a remoção do pixel art, fase 9, ainda não foi feita)
+
+Servidor real com 12 projetos (um com 53 letras no nome) e Firefox sem janela, comandado pelo Marionette, no
+mesmo computador, com a janela em 1280×720. Estados criados com os eventos de exemplo da feature 001.
+
+| Passo | Resultado |
+| --- | --- |
+| 1. Testes, lint e formato | `pytest` 346 passaram, `node --test` 96 passaram, `ruff check` e `ruff format --check` limpos |
+| 2. O pixel art saiu | **não verificado**: é a fase 9 |
+| 3. Arquivos servidos | `200 text/html` para `/`, `400` para `Host` não local, `/state` igual ao de antes. `/img/working.png` ainda dá `200`, porque a pasta `img` sai na fase 9; **refazer depois dela** (esperado `404`) |
+| 4.1 a 4.3 | 12 pastas na janela de 1280×720 sem rolar, 12 cores distintas, o nome comprido quebra em três linhas dentro da pasta sem empurrar as outras |
+| 4.4 | recarregar a página manteve as 12 cores; o `localStorage` tem só a chave `cidadolandia.cores`, com 12 nomes. **Não verificado**: trocar a ordem dos `[[project]]`, o 13º projeto e renomear um projeto (cobertos pelos testes de `assignColors`) |
+| 4.5 | a aba de rede mostrou só `/`, `screen.css`, `main.js`, `colors.js`, `state.js`, `watcher.js`, `/state` e o `favicon.ico`; nenhuma imagem |
+| 4b.1 | apagar a chave e recarregar deu as mesmas 12 cores, porque os nomes são os mesmos e a cor sai do hash |
+| 4b.2 | com o armazenamento de sites desligado no Firefox (`window.localStorage` vale `null`) a tela saiu completa, 12 pastas e 12 cores distintas, sem erro |
+| 4b.3 | `"lixo"`, `[1,2]`, `{"api":99}` e `{"api":3,"site":3}` (cor repetida): a tela saiu normal e o valor ruim foi trocado por um mapa certo, com 12 cores distintas |
+| 5.1 a 5.5 | selo com ícone e texto em cada pasta, igual em todas as cores; contagem `3 / 2 / 7 / 0` somando 12; pastas que esperam com borda grossa e selo escuro, **sem mudar de lugar**. **Não verificado**: o estado "sem sinal" numa pasta (a contagem `0` apareceu, mas nenhum projeto ficou em "sem sinal" nesta rodada) |
+| 6 | em tons de cinza (`filter: grayscale(1)`) os estados se leem pelo selo e as pastas que esperam se destacam. `document.getAnimations()` deu `0`. **Não verificado**: "reduzir movimento" do sistema (a página não tem animação nem transição, e há teste para isso) |
+| 7.1 a 7.3 | Tab chega a cada pasta na ordem da tela, com anel azul de 3 px afastado da borda; Enter e espaço não mudam nada na página. **Não verificado**: 7.2 (foco ao mudar o estado) e 7.4 (VoiceOver); ficam os testes de estrutura |
+| 8 | com o servidor parado: aviso `Sem conexão com o servidor. Tentando reconectar…`, pastas e contagem tracejadas, `desatualizado` em cada pasta, foco ainda visível. Com o servidor de volta: aviso some e `data-connection` volta a `connected`. **Não verificado**: abrir a página já com o servidor desligado |
+| 9.1 | **não verificado** desligando a rede; mas todos os arquivos pedidos são do próprio servidor (4.5) |
+| 9.2 | iframe de 320 px: uma coluna, `scrollWidth` 305, sem corte nem sobreposição |
+| 9.3 | com um projeto a tela fica certa. Com `projects: []` (servidor de mentira, porque o servidor real recusa subir sem projeto) aparece `Nenhum projeto cadastrado.` e a contagem some |
+| 10 | `POST /` deu `405`; `git grep` por `<button`, `<input`, `<form` e `<a ` não achou nada. **Não verificado**: abrir de outro computador da rede (o servidor escuta só em 127.0.0.1, e há teste) |
+
+Achado que virou correção com teste: com a contagem no topo, o atributo `hidden` perdia para o `display` de
+`#counts` e `.count`, e a contagem aparecia antes da primeira resposta e o item "desconhecido" aparecia com `0`.
+Ficou `[hidden] { display: none !important; }`, com `test_the_hidden_attribute_wins_over_the_display_of_the_counts_and_the_banner`.
+Outro: sem regra própria, o anel de foco sumia com a conexão perdida; ficou a regra do foco também nesse caso, com
+`test_the_focus_ring_still_shows_with_a_lost_connection`.

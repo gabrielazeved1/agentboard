@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Terminal — Cidadolândia</title>
+    <link rel="stylesheet" href="screen.css">
+    <link rel="stylesheet" href="xterm.css">
+    <link rel="stylesheet" href="terminal.css">
+  </head>
+  <body data-mode="full" data-state="connecting">
+    <p id="connection-banner" role="alert" hidden>Sem conexão com o servidor. Tentando reconectar…</p>
+    <header id="terminal-bar">
+      <span id="terminal-name"></span>
+      <span class="readonly-tag">Somente leitura</span>
+      <span id="terminal-state" role="status">Conectando…</span>
+    </header>
+    <p id="terminal-message" role="status" hidden></p>
+    <form id="token-form" hidden>
+      <label for="token-input">Token do servidor</label>
+      <input id="token-input" type="password" autocomplete="off" spellcheck="false" required>
+      <button type="submit">Mostrar terminal</button>
+      <p class="token-help">Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token.</p>
+      <p id="token-error" role="alert" hidden>O token não confere. Copie de novo do terminal onde o servidor foi iniciado.</p>
+    </form>
+    <div id="terminal" role="region" aria-label="Terminal, somente leitura"></div>
+    <script type="module" src="terminal.js"></script>
+  </body>
+</html>

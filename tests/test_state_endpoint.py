@@ -146,7 +146,11 @@ def test_state_without_projects_answers_an_empty_list():
     assert response.json() == {"projects": []}
 
 
-WEB_FILES = sorted(path.name for path in WEB_DIR.iterdir() if path.is_file())
+# a terminal.html tem a política própria e é conferida palavra por palavra em
+# test_the_terminal_page_has_its_own_policy: as demais seguem a política padrão
+WEB_FILES = sorted(
+    path.name for path in WEB_DIR.iterdir() if path.is_file() and path.name != "terminal.html"
+)
 
 
 @pytest.mark.parametrize("name", WEB_FILES)

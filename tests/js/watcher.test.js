@@ -265,3 +265,28 @@ test("repeated failures never leave more than one poll in progress", () => {
   const inProgress = remote.calls.filter((call) => !call.signal.aborted);
   assert.equal(inProgress.length, 1);
 });
+
+test("the parse given by the caller replaces the default one", async () => {
+  const timers = createFakeTimers();
+  const answers = [];
+  startWatcher({
+    fetchSnapshot: async () => ({ qualquer: "coisa" }),
+    parse: (raw) => ({ visto: raw.qualquer }),
+    onSnapshot: (parsed) => answers.push(parsed),
+    onFailure: (error) => assert.fail(error.message),
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+  });
+  await settle();
+
+  assert.deepEqual(answers, [{ visto: "coisa" }]);
+});
+
+test("without a parse the snapshot is still read as always", async () => {
+  const { remote, snapshots } = setup();
+
+  remote.calls[0].resolve(snapshot);
+  await settle();
+
+  assert.deepEqual(snapshots, [[api]]);
+});

@@ -321,3 +321,20 @@ body[data-connection="lost"] .stale-tag {
   border: 1px solid #111827;
   background: #000000;
 }
+
+/* um botão por sessão: o escolhido inverte as cores e ganha sublinhado, então não depende só da cor */
+#session-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+#session-buttons button[aria-pressed="true"] {
+  background: #111827;
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: underline;
+}

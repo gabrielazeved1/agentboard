@@ -20,7 +20,17 @@ PALETTE_SIZE = 12
 MIN_PALETTE_CONTRAST = 3
 MIN_COLOR_DISTANCE = 12
 
-SCRIPTS = ["state.js", "watcher.js", "main.js", "colors.js", "terminals.js", "terminal-link.js"]
+SCRIPTS = [
+    "state.js",
+    "watcher.js",
+    "main.js",
+    "colors.js",
+    "terminals.js",
+    "terminal-link.js",
+    "terminal.js",
+    "terminal-socket.js",
+    "xterm.mjs",
+]
 
 
 def read_web_file(name):
@@ -258,8 +268,15 @@ def test_the_only_control_inside_a_template_is_the_session_button():
             assert "onclick" not in tag.group(0)
 
 
+# o xterm.css copiado tem dois comentários com endereço de quem o escreveu. ele sai desta varredura
+# e ganha a dele em test_terminal_files.py, que confere que nada nele carrega nada
+COPIED_FILES = {"xterm.css", "xterm.mjs", "xterm.LICENSE"}
+
+
 def test_nothing_in_the_page_points_to_an_outside_address():
     for path in web_text_files():
+        if path.name in COPIED_FILES:
+            continue
         text = path.read_text()
 
         assert "http://" not in text, path.name
@@ -309,6 +326,9 @@ def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things(
     for path in web_files(".js"):
         text = path.read_text()
         for word in forbidden:
+            # a única exceção: o script do socket do terminal, que só abre e lê
+            if word == "WebSocket" and path.name == "terminal-socket.js":
+                continue
             assert word not in text, f"{word} em {path.name}"
 
 

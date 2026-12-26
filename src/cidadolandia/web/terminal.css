@@ -1,0 +1,110 @@
+/* a página do terminal: serve o iframe do quadro (embed) e a aba de tela cheia (full) */
+body {
+  margin: 0;
+  padding: 0;
+  background: #000000;
+  color: #111827;
+}
+
+/* o selo "somente leitura" e a barra ficam sobre papel branco, como o resto da tela */
+#terminal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #111827;
+  background: #ffffff;
+  color: #111827;
+}
+
+#terminal-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+#terminal-bar .readonly-tag {
+  margin: 0;
+}
+
+#terminal-state {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid #111827;
+  border-radius: 999px;
+}
+
+/* desatualizado e encerrado: borda tracejada e tarja, sem nenhuma cor de estado de projeto */
+body[data-state="stale"] #terminal-state,
+body[data-state="ended"] #terminal-state {
+  border-style: dashed;
+  background: #e5e7eb;
+}
+
+body[data-state="stale"] #terminal,
+body[data-state="ended"] #terminal {
+  outline: 2px dashed #e5e7eb;
+  outline-offset: -2px;
+}
+
+#terminal-message {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: #ffffff;
+  color: #111827;
+}
+
+#token-form {
+  margin: 0;
+  padding: 0.75rem;
+  background: #ffffff;
+  color: #111827;
+}
+
+#token-form button {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid #111827;
+  border-radius: 0.375rem;
+  background: #ffffff;
+  color: #111827;
+  font: inherit;
+  cursor: pointer;
+}
+
+#token-form button:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+#terminal {
+  overflow: auto;
+  background: #000000;
+}
+
+/* no quadro da página principal, o nome e o selo já estão no quadro: fica só o estado, com rolagem */
+body[data-mode="embed"] {
+  height: 100vh;
+  overflow: auto;
+}
+
+body[data-mode="embed"] #terminal-name,
+body[data-mode="embed"] #terminal-bar .readonly-tag,
+body[data-mode="embed"] #connection-banner {
+  display: none;
+}
+
+/* o clique no terminal do quadro abre a tela cheia noutra aba */
+body[data-mode="embed"] #terminal {
+  cursor: pointer;
+}
+
+/* na aba de tela cheia o terminal usa a página toda, com a barra no alto */
+body[data-mode="full"] {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+body[data-mode="full"] #terminal {
+  flex: 1;
+  min-height: 0;
+}

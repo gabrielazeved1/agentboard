@@ -1,0 +1,139 @@
+import { Terminal } from "./xterm.mjs";
+import { applyHashChange, parseLink, stripToken, windowTitle } from "./terminal-link.js";
+import { openTerminalSocket, socketUrl } from "./terminal-socket.js";
+import { parseTokenInput } from "./terminals.js";
+
+const STATE_TEXTS = {
+  connecting: "Conectando…",
+  live: "Ao vivo",
+  stale: "Desatualizado",
+  ended: "Encerrada",
+  "needs-token": "Conectando…",
+};
+
+const container = document.getElementById("terminal");
+const stateLabel = document.getElementById("terminal-state");
+const nameLabel = document.getElementById("terminal-name");
+const form = document.getElementById("token-form");
+const tokenInput = document.getElementById("token-input");
+const tokenError = document.getElementById("token-error");
+
+// o token vive só nesta variável: nunca vai ao armazenamento, ao cookie nem ao histórico
+let token = null;
+let current = { project: null, session: null, state: "connecting" };
+let socket = null;
+let terminal = null;
+
+function setState(state) {
+  current.state = state;
+  document.body.dataset.state = state;
+  stateLabel.textContent = STATE_TEXTS[state];
+}
+
+// o endereço da aba nunca mostra o token: ele é lido do fragmento e sai de lá na hora
+function takeTokenFromAddress() {
+  const hash = window.location.hash;
+  const found = parseLink(hash).token;
+  if (found !== null) {
+    token = found;
+    window.history.replaceState(null, "", window.location.pathname + stripToken(hash));
+  }
+}
+
+function disposeTerminal() {
+  terminal?.dispose();
+  terminal = null;
+}
+
+// o terminal é só para ver: sem entrada, sem rolagem própria e sem foco. nada é registrado para
+// teclas, colagem ou mouse, e o textarea que o xterm cria fica fora da ordem do teclado
+function createTerminal(columns, rows) {
+  disposeTerminal();
+  terminal = new Terminal({
+    cols: columns,
+    rows,
+    scrollback: 0,
+    disableStdin: true,
+    cursorBlink: false,
+    cursorStyle: "block",
+    cursorInactiveStyle: "block",
+    convertEol: false,
+    allowProposedApi: false,
+  });
+  terminal.open(container);
+  terminal.textarea.tabIndex = -1;
+}
+
+function showTokenForm(failed) {
+  form.hidden = false;
+  tokenError.hidden = !failed;
+}
+
+function connect() {
+  form.hidden = true;
+  socket = openTerminalSocket({
+    url: socketUrl(window.location),
+    project: current.project,
+    session: current.session,
+    token,
+    onReady: createTerminal,
+    onData: (bytes) => terminal?.write(bytes),
+    onResize: (columns, rows) => {
+      terminal.reset();
+      terminal.resize(columns, rows);
+    },
+    onEnded: () => setState("ended"),
+    onState: setState,
+  });
+}
+
+function stopCurrent() {
+  socket?.stop();
+  socket = null;
+  disposeTerminal();
+}
+
+function start(project, session) {
+  stopCurrent();
+  current = { project, session, state: "connecting" };
+  document.title = windowTitle(project, session);
+  nameLabel.textContent = `${project} · ${session}`;
+  if (token === null) {
+    setState("needs-token");
+    showTokenForm(false);
+    return;
+  }
+  setState("connecting");
+  connect();
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const entered = parseTokenInput(tokenInput.value);
+  tokenInput.value = "";
+  if (entered === null) {
+    showTokenForm(true);
+    return;
+  }
+  token = entered;
+  connect();
+});
+
+// trocar só o fragmento não recarrega a página: é assim que o quadro troca de sessão no iframe
+window.addEventListener("hashchange", () => {
+  const change = applyHashChange({ current, hash: window.location.hash });
+  takeTokenFromAddress();
+  if (change.switchTo) {
+    start(change.switchTo.project, change.switchTo.session);
+  } else if (change.reconnect) {
+    stopCurrent();
+    connect();
+  }
+});
+
+const link = parseLink(window.location.hash);
+document.body.dataset.mode = link.embed ? "embed" : "full";
+takeTokenFromAddress();
+if (link.project !== null && link.session !== null) {
+  start(link.project, link.session);
+}

@@ -143,8 +143,15 @@ function buildPage() {
     ].map((id) => [id, Object.assign(new FakeElement(), { hidden: id !== "terminal-project" })]),
   );
   panelElements["terminal-project"].hidden = false;
+  const sessionTemplate = tagged("li");
+  sessionTemplate.append(tagged("button"));
+  const sessionTemplateHolder = new FakeElement();
+  sessionTemplateHolder.append(sessionTemplate);
   return {
     ...panelElements,
+    "session-buttons": tagged("ul"),
+    "session-template": sessionTemplateHolder,
+    "terminal-frame": new FakeElement(),
     folders: new FakeElement(),
     "folder-template": template,
     counts,
@@ -533,5 +540,34 @@ test("with the view off the folder click shows the message and asks for no sessi
   assert.equal(
     screen.state.asked.some((call) => call.url.startsWith("/terminals/sessions")),
     false,
+  );
+});
+
+test("the sessions of the project become buttons and the first one loads in the frame", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS, hash: `#token=${TOKEN}` });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (url.startsWith("/terminals/sessions")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tmux: "ok",
+          sessions: [{ name: "api-dev", columns: 200, rows: 50 }],
+        }),
+      };
+    }
+    return originalFetch(url, options);
+  };
+
+  screen.folder("api").dispatch("click");
+  await settle();
+
+  const buttons = screen.page["session-buttons"].children;
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0].firstElementChild.textContent, "api-dev");
+  assert.equal(
+    screen.page["terminal-frame"].getAttribute("src"),
+    `terminal.html#project=api&session=api-dev&token=${TOKEN}&embed=1`,
   );
 });

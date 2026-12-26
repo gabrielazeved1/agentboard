@@ -32,6 +32,9 @@ const panel = createTerminalPanel({
     input: document.getElementById("token-input"),
     error: document.getElementById("token-error"),
     session: document.getElementById("terminal-session"),
+    buttons: document.getElementById("session-buttons"),
+    buttonTemplate: document.getElementById("session-template"),
+    frame: document.getElementById("terminal-frame"),
   },
   readHash: () => window.location.hash,
   replaceUrl: (hash) =>

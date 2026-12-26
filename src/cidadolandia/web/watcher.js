@@ -9,6 +9,7 @@ export function startWatcher({
   clearTimer,
   intervalMs = 1000,
   timeoutMs = 2000,
+  parse = parseSnapshot,
 }) {
   let timer = null;
   let polling = false;
@@ -50,7 +51,7 @@ export function startWatcher({
     }, timeoutMs);
 
     try {
-      finish({ projects: parseSnapshot(await fetchSnapshot(controller.signal)) });
+      finish({ projects: parse(await fetchSnapshot(controller.signal)) });
     } catch (error) {
       finish({ error });
     }

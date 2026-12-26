@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  chooseSession,
   createTerminalPanel,
   MESSAGES,
   nextPanelMode,
   parseTokenInput,
+  planSessionButtons,
+  terminalUrl,
 } from "../../src/cidadolandia/web/terminals.js";
 
 const TOKEN = "AbC_-9xyz";
@@ -70,39 +73,130 @@ test("MESSAGES has the exact texts of the contract", () => {
 });
 
 // um elemento de mentira, só com o que o quadro usa
-function fakeElement() {
-  const listeners = new Map();
+class FakeNode {
+  constructor(tag = "div") {
+    this.tag = tag;
+    this.children = [];
+    this.parent = null;
+    this.attributes = new Map();
+    this.listeners = new Map();
+    this.hidden = false;
+    this.textContent = "";
+    this.value = "";
+    this.focused = 0;
+  }
+
+  append(child) {
+    child.parent = this;
+    this.children.push(child);
+  }
+
+  get firstElementChild() {
+    return this.children[0] ?? null;
+  }
+
+  get nextElementSibling() {
+    return this.parent.children[this.parent.children.indexOf(this) + 1] ?? null;
+  }
+
+  insertBefore(child, reference) {
+    child.parent?.children.splice(child.parent.children.indexOf(child), 1);
+    child.parent = this;
+    const index = reference === null ? this.children.length : this.children.indexOf(reference);
+    this.children.splice(index, 0, child);
+  }
+
+  remove() {
+    this.parent.children.splice(this.parent.children.indexOf(this), 1);
+    this.parent = null;
+  }
+
+  cloneNode() {
+    const copy = new FakeNode(this.tag);
+    for (const child of this.children) {
+      copy.append(child.cloneNode());
+    }
+    return copy;
+  }
+
+  querySelector(tag) {
+    for (const child of this.children) {
+      if (child.tag === tag) {
+        return child;
+      }
+      const inside = child.querySelector(tag);
+      if (inside) {
+        return inside;
+      }
+    }
+    return null;
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, String(value));
+  }
+
+  getAttribute(name) {
+    return this.attributes.get(name) ?? null;
+  }
+
+  addEventListener(type, handler) {
+    this.listeners.set(type, handler);
+  }
+
+  dispatch(type, event = {}) {
+    return this.listeners.get(type)({ preventDefault() {}, ...event });
+  }
+
+  focus() {
+    this.focused += 1;
+  }
+}
+
+const fakeElement = () => new FakeNode();
+
+function fakeTimers() {
+  const timers = [];
   return {
-    hidden: false,
-    textContent: "",
-    value: "",
-    focused: 0,
-    addEventListener(type, handler) {
-      listeners.set(type, handler);
+    timers,
+    setTimer(callback, delay) {
+      const timer = { callback, delay, cancelled: false, fired: false };
+      timers.push(timer);
+      return timer;
     },
-    dispatch(type, event = {}) {
-      return listeners.get(type)({ preventDefault() {}, ...event });
+    clearTimer(timer) {
+      if (timer) {
+        timer.cancelled = true;
+      }
     },
-    focus() {
-      this.focused += 1;
+    // dispara o próximo temporizador de consulta que ainda está de pé
+    fireNextPoll() {
+      const timer = timers.find((item) => item.delay === 1000 && !item.cancelled && !item.fired);
+      assert.ok(timer, "não há consulta agendada");
+      timer.fired = true;
+      timer.callback();
     },
+    pendingPolls: () => timers.filter((t) => t.delay === 1000 && !t.cancelled && !t.fired).length,
   };
 }
 
-function fakePanel({ enabled = true, hash = "", sessionsStatus = 200 } = {}) {
-  const elements = Object.fromEntries(
-    ["panel", "project", "close", "message", "form", "input", "error", "session"].map((name) => [
-      name,
-      fakeElement(),
-    ]),
-  );
-  elements.panel.hidden = true;
-  elements.message.hidden = true;
-  elements.form.hidden = true;
-  elements.error.hidden = true;
-  elements.session.hidden = true;
+const NAMES = ["panel", "project", "close", "message", "form", "input", "error", "session"];
+
+function fakePanel({ enabled = true, hash = "", sessionsStatus = 200, sessions = [] } = {}) {
+  const elements = Object.fromEntries(NAMES.map((name) => [name, fakeElement()]));
+  elements.buttons = new FakeNode("ul");
+  elements.frame = fakeElement();
+  const template = new FakeNode("template");
+  const item = new FakeNode("li");
+  item.append(new FakeNode("button"));
+  template.content = { firstElementChild: item };
+  elements.buttonTemplate = template;
+  for (const name of ["panel", "message", "form", "error", "session"]) {
+    elements[name].hidden = true;
+  }
+  const timers = fakeTimers();
   const calls = { status: 0, sessions: [], replaced: [] };
-  const state = { enabled, sessionsStatus };
+  const state = { enabled, sessionsStatus, sessions };
   const api = {
     async fetchStatus() {
       calls.status += 1;
@@ -110,7 +204,8 @@ function fakePanel({ enabled = true, hash = "", sessionsStatus = 200 } = {}) {
     },
     async fetchSessions(project, token) {
       calls.sessions.push({ project, token });
-      return { status: state.sessionsStatus, data: { tmux: "ok", sessions: [] } };
+      const data = state.sessionsStatus === 200 ? { tmux: "ok", sessions: state.sessions } : null;
+      return { status: state.sessionsStatus, data };
     },
   };
   return {
@@ -118,22 +213,30 @@ function fakePanel({ enabled = true, hash = "", sessionsStatus = 200 } = {}) {
     calls,
     state,
     api,
+    timers,
     options: {
       elements,
       api,
       readHash: () => hash,
       replaceUrl: (next) => calls.replaced.push(next),
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
     },
   };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+async function openAndSettle(panel, project, opener) {
+  await panel.open(project, opener);
+  await settle();
+}
+
 test("the panel says the view is off and asks for nothing else", async () => {
   const fake = fakePanel({ enabled: false });
   const panel = createTerminalPanel(fake.options);
 
-  await panel.open("api");
+  await openAndSettle(panel, "api");
 
   assert.equal(fake.elements.panel.hidden, false);
   assert.equal(fake.elements.project.textContent, "api");
@@ -147,7 +250,7 @@ test("the panel asks for the token when there is none", async () => {
   const fake = fakePanel();
   const panel = createTerminalPanel(fake.options);
 
-  await panel.open("api");
+  await openAndSettle(panel, "api");
 
   assert.equal(fake.elements.form.hidden, false);
   assert.equal(fake.elements.error.hidden, true);
@@ -159,7 +262,7 @@ test("the token of the address is used and taken out of the address", async () =
   const panel = createTerminalPanel(fake.options);
 
   assert.deepEqual(fake.calls.replaced, [""]);
-  await panel.open("api");
+  await openAndSettle(panel, "api");
 
   assert.deepEqual(fake.calls.sessions, [{ project: "api", token: TOKEN }]);
   assert.equal(fake.elements.session.hidden, false);
@@ -177,11 +280,11 @@ test("a token that the server refuses is forgotten and asked for again with a wa
   const fake = fakePanel({ hash: `#token=${TOKEN}`, sessionsStatus: 401 });
   const panel = createTerminalPanel(fake.options);
 
-  await panel.open("api");
+  await openAndSettle(panel, "api");
 
   assert.equal(fake.elements.form.hidden, false);
   assert.equal(fake.elements.error.hidden, false);
-  await panel.open("api");
+  await openAndSettle(panel, "api");
   assert.equal(fake.calls.sessions.length, 1, "o token errado não é enviado de novo");
 });
 
@@ -189,7 +292,7 @@ test("typing the token or the whole link in the form shows the sessions", async 
   for (const typed of [TOKEN, `http://127.0.0.1:8765/#token=${TOKEN}`]) {
     const fake = fakePanel();
     const panel = createTerminalPanel(fake.options);
-    await panel.open("api");
+    await openAndSettle(panel, "api");
 
     fake.elements.input.value = typed;
     fake.elements.form.dispatch("submit");
@@ -205,7 +308,7 @@ test("typing the token or the whole link in the form shows the sessions", async 
 test("a text that is not a token shows the warning and sends nothing", async () => {
   const fake = fakePanel();
   const panel = createTerminalPanel(fake.options);
-  await panel.open("api");
+  await openAndSettle(panel, "api");
 
   fake.elements.input.value = "isto não é um token";
   fake.elements.form.dispatch("submit");
@@ -231,7 +334,7 @@ test("an old answer never overwrites the panel of the project opened later", asy
 
   const first = panel.open("api");
   await settle();
-  await panel.open("site");
+  await openAndSettle(panel, "site");
   release();
   await first;
 
@@ -244,7 +347,7 @@ test("closing hides the panel and gives the focus back to the folder", async () 
   const fake = fakePanel();
   const panel = createTerminalPanel(fake.options);
   const folder = fakeElement();
-  await panel.open("api", folder);
+  await openAndSettle(panel, "api", folder);
 
   fake.elements.close.dispatch("click");
 
@@ -257,7 +360,7 @@ test("opening the panel never moves the focus", async () => {
   const panel = createTerminalPanel(fake.options);
   const folder = fakeElement();
 
-  await panel.open("api", folder);
+  await openAndSettle(panel, "api", folder);
 
   assert.equal(folder.focused, 0);
 });
@@ -269,9 +372,146 @@ test("a failing answer leaves the panel as it was and does not throw", async () 
   };
   const panel = createTerminalPanel(fake.options);
 
-  await panel.open("api");
+  await openAndSettle(panel, "api");
 
   assert.equal(fake.elements.panel.hidden, false);
   assert.equal(fake.elements.message.hidden, true);
   assert.equal(fake.elements.form.hidden, true);
+});
+
+const SESSIONS = [
+  { name: "api-dev", columns: 200, rows: 50 },
+  { name: "api-testes", columns: 120, rows: 40 },
+];
+
+test("planSessionButtons gives one live button per session, in the order received", () => {
+  assert.deepEqual(planSessionButtons([], SESSIONS), [
+    { name: "api-dev", state: "live" },
+    { name: "api-testes", state: "live" },
+  ]);
+  assert.deepEqual(planSessionButtons([], []), []);
+});
+
+test("chooseSession takes the first when nothing is chosen", () => {
+  assert.equal(chooseSession(SESSIONS, null), "api-dev");
+  assert.equal(chooseSession([], null), null);
+});
+
+test("chooseSession keeps the chosen one when a new session shows up", () => {
+  const more = [...SESSIONS, { name: "api-novo", columns: 80, rows: 24 }];
+
+  assert.equal(chooseSession(more, "api-testes"), "api-testes");
+});
+
+test("terminalUrl is the terminal page with the embed fragment", () => {
+  assert.equal(
+    terminalUrl({ project: "api", session: "api-dev", token: TOKEN }),
+    `terminal.html#project=api&session=api-dev&token=${TOKEN}&embed=1`,
+  );
+  assert.equal(
+    terminalUrl({ project: "a b", session: "ç&d", token: TOKEN }),
+    `terminal.html#project=a%20b&session=%C3%A7%26d&token=${TOKEN}&embed=1`,
+  );
+});
+
+function buttonNames(fake) {
+  return fake.elements.buttons.children.map((item) => item.firstElementChild.textContent);
+}
+
+function pressed(fake) {
+  return fake.elements.buttons.children
+    .filter((item) => item.firstElementChild.getAttribute("aria-pressed") === "true")
+    .map((item) => item.firstElementChild.textContent);
+}
+
+async function openWithSessions(sessions) {
+  const fake = fakePanel({ hash: `#token=${TOKEN}`, sessions });
+  const panel = createTerminalPanel(fake.options);
+  await openAndSettle(panel, "api");
+  return { fake, panel };
+}
+
+test("the panel shows one button per session and the terminal of the first", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  assert.deepEqual(buttonNames(fake), ["api-dev", "api-testes"]);
+  assert.deepEqual(pressed(fake), ["api-dev"]);
+  assert.equal(fake.elements.session.hidden, false);
+  assert.equal(
+    fake.elements.frame.getAttribute("src"),
+    `terminal.html#project=api&session=api-dev&token=${TOKEN}&embed=1`,
+  );
+});
+
+test("choosing another button switches only the session of the frame", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  fake.elements.buttons.children[1].firstElementChild.dispatch("click");
+
+  assert.deepEqual(pressed(fake), ["api-testes"]);
+  assert.equal(
+    fake.elements.frame.getAttribute("src"),
+    `terminal.html#project=api&session=api-testes&token=${TOKEN}&embed=1`,
+  );
+});
+
+test("a click on the button that is already chosen does not reload the frame", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  fake.elements.frame.setAttribute("src", "marca");
+
+  fake.elements.buttons.children[0].firstElementChild.dispatch("click");
+
+  assert.equal(fake.elements.frame.getAttribute("src"), "marca");
+});
+
+test("the sessions are asked again every second while the panel is open", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  assert.equal(fake.calls.sessions.length, 1);
+
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.equal(fake.calls.sessions.length, 2);
+  assert.equal(fake.timers.pendingPolls(), 1);
+});
+
+test("a new session gets a button and the chosen one stays", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  fake.elements.buttons.children[1].firstElementChild.dispatch("click");
+  const buttonBefore = fake.elements.buttons.children[1];
+
+  fake.state.sessions = [...SESSIONS, { name: "api-novo", columns: 80, rows: 24 }];
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.deepEqual(buttonNames(fake), ["api-dev", "api-testes", "api-novo"]);
+  assert.deepEqual(pressed(fake), ["api-testes"]);
+  assert.equal(fake.elements.buttons.children[1], buttonBefore, "o botão existente não é recriado");
+});
+
+test("a session that sorts in the middle takes its place in the list", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  fake.state.sessions = [SESSIONS[0], { name: "api-meio", columns: 80, rows: 24 }, SESSIONS[1]];
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.deepEqual(buttonNames(fake), ["api-dev", "api-meio", "api-testes"]);
+});
+
+test("the token goes to the frame only in the fragment of its address", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  const src = fake.elements.frame.getAttribute("src");
+
+  assert.match(src, /^terminal\.html#/);
+  assert.equal(src.includes("?"), false);
+});
+
+test("closing the panel stops asking for the sessions", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  fake.elements.close.dispatch("click");
+
+  assert.equal(fake.timers.pendingPolls(), 0);
 });

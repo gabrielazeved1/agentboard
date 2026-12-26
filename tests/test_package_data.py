@@ -35,7 +35,3 @@ def test_every_file_under_web_is_covered_by_the_package_data():
 
     assert paths, "a pasta web está vazia"
     assert uncovered(paths, package_data_patterns()) == []
-
-
-def test_the_package_data_covers_the_images_folder():
-    assert "web/img/*" in package_data_patterns()

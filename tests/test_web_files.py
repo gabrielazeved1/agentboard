@@ -62,6 +62,16 @@ def web_files(suffix):
     return sorted(WEB_DIR.glob(f"*{suffix}"))
 
 
+IMAGE_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
+
+
+def test_web_has_no_image_file():
+    everything = sorted(WEB_DIR.rglob("*"))
+
+    assert [path.name for path in everything if path.suffix.lower() in IMAGE_SUFFIXES] == []
+    assert [path.name for path in everything if path.is_dir()] == []
+
+
 def test_root_serves_the_page(client):
     response = client.get("/")
 

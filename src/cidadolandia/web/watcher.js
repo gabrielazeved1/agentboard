@@ -8,6 +8,7 @@ export function startWatcher({
   setTimer,
   clearTimer,
   intervalMs = 1000,
+  timeoutMs = 2000,
 }) {
   let timer = null;
   let polling = false;
@@ -20,21 +21,38 @@ export function startWatcher({
     clearTimer(timer);
     timer = null;
     polling = true;
-    try {
-      const projects = parseSnapshot(await fetchSnapshot(new AbortController().signal));
-      if (!stopped) {
-        onSnapshot(projects);
+    const controller = new AbortController();
+    let finished = false;
+
+    // quem chegar primeiro, a resposta ou o limite de tempo, encerra a consulta. o resto é ignorado
+    function finish(outcome) {
+      if (finished) {
+        return;
       }
-    } catch (error) {
-      if (!stopped) {
-        onFailure(error);
-      }
-    } finally {
+      finished = true;
+      clearTimer(timeoutTimer);
       polling = false;
-      // o intervalo conta do fim da consulta, então nunca há duas ao mesmo tempo
-      if (!stopped) {
-        timer = setTimer(poll, intervalMs);
+      if (stopped) {
+        return;
       }
+      // o intervalo conta do fim da consulta, então nunca há duas ao mesmo tempo
+      timer = setTimer(poll, intervalMs);
+      if (outcome.error) {
+        onFailure(outcome.error);
+      } else {
+        onSnapshot(outcome.projects);
+      }
+    }
+
+    const timeoutTimer = setTimer(() => {
+      controller.abort();
+      finish({ error: new Error("a consulta passou do limite de tempo") });
+    }, timeoutMs);
+
+    try {
+      finish({ projects: parseSnapshot(await fetchSnapshot(controller.signal)) });
+    } catch (error) {
+      finish({ error });
     }
   }
 

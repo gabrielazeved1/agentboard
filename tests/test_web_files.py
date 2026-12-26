@@ -86,3 +86,41 @@ def test_the_main_script_only_changes_classes_attributes_and_text():
 
     assert ".style." not in main
     assert "innerHTML" not in main
+
+
+def test_the_banner_starts_hidden_with_the_exact_texts():
+    html = read_web_file("index.html")
+
+    assert re.search(r'<p[^>]*role="alert"[^>]*\bhidden\b', html)
+    assert "Sem conexão com o servidor. Tentando reconectar…" in html
+    assert "Conectando ao servidor…" in html
+
+
+def test_the_banner_has_its_colors_and_the_lost_connection_has_a_rule():
+    banner = css_rule_for("#connection-banner")
+
+    assert "#991b1b" in banner
+    assert "#ffffff" in banner
+    assert '[data-connection="lost"]' in read_web_file("screen.css")
+
+
+def test_a_stale_block_has_its_own_look_apart_from_the_four_states():
+    rule = css_rule_for('[data-connection="lost"] .block')
+
+    assert "#e5e7eb" in rule
+    assert "#374151" in rule
+    assert "dashed" in rule
+    for color in ["#1d4ed8", "#f59e0b", "#15803d", "#4b5563"]:
+        assert color not in rule
+
+
+def test_the_stale_tag_is_hidden_unless_the_connection_is_lost():
+    assert "display: none" in css_rule_for(".stale-tag")
+    assert "display: inline" in css_rule_for('[data-connection="lost"] .stale-tag')
+
+
+def test_the_main_script_has_the_texts_of_the_blocks():
+    main = read_web_file("main.js")
+
+    assert "desatualizado" in main
+    assert "Nenhum projeto cadastrado." in main

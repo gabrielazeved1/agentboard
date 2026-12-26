@@ -1,8 +1,11 @@
-import { planUpdate } from "./state.js";
+import { nextConnection, planUpdate } from "./state.js";
 import { startWatcher } from "./watcher.js";
 
 const list = document.getElementById("blocks");
 const statusMessage = document.getElementById("status-message");
+const banner = document.getElementById("connection-banner");
+
+let connection = "connecting";
 
 // nome do projeto -> o que está na tela para ele
 const blocks = new Map();
@@ -16,7 +19,11 @@ function createBlock(project) {
   name.textContent = project.name;
   const label = document.createElement("span");
   label.className = "block-label";
-  element.append(name, label);
+  // só aparece com a conexão perdida, pelo css
+  const staleTag = document.createElement("span");
+  staleTag.className = "stale-tag";
+  staleTag.textContent = "desatualizado";
+  element.append(name, label, staleTag);
   return { element, label, name: project.name };
 }
 
@@ -61,9 +68,26 @@ function render(projects) {
     showState(blocks.get(project.name), project);
   }
   arrange(plan.order);
+}
 
-  statusMessage.hidden = blocks.size > 0;
-  statusMessage.textContent = "Nenhum projeto cadastrado.";
+function showStatusMessage() {
+  if (connection === "connecting") {
+    statusMessage.textContent = "Conectando ao servidor…";
+    statusMessage.hidden = false;
+  } else if (connection === "connected" && blocks.size === 0) {
+    statusMessage.textContent = "Nenhum projeto cadastrado.";
+    statusMessage.hidden = false;
+  } else {
+    statusMessage.hidden = true;
+  }
+}
+
+// com a conexão perdida os blocos ficam como estavam, só marcados como desatualizados pelo css
+function setConnection(outcome) {
+  connection = nextConnection(connection, outcome);
+  document.body.dataset.connection = connection;
+  banner.hidden = connection !== "lost";
+  showStatusMessage();
 }
 
 async function fetchSnapshot(signal) {
@@ -76,9 +100,11 @@ async function fetchSnapshot(signal) {
 
 const watcher = startWatcher({
   fetchSnapshot,
-  onSnapshot: render,
-  // a história 3 mostra o aviso de conexão perdida
-  onFailure: () => {},
+  onSnapshot: (projects) => {
+    render(projects);
+    setConnection("ok");
+  },
+  onFailure: () => setConnection("failed"),
   setTimer: (callback, delay) => setTimeout(callback, delay),
   clearTimer: (timer) => clearTimeout(timer),
 });

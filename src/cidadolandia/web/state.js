@@ -50,3 +50,19 @@ export function planUpdate(shown, received) {
   const remove = shown.map((block) => block.name).filter((name) => !wanted.has(name));
   return { create, update, remove, order: [...wanted.keys()] };
 }
+
+// connecting: antes da primeira resposta. connected: a última consulta funcionou. lost: falhou
+const CONNECTIONS = ["connecting", "connected", "lost"];
+
+export function nextConnection(current, outcome) {
+  if (!CONNECTIONS.includes(current)) {
+    throw new Error(`conexão desconhecida: ${current}`);
+  }
+  if (outcome === "ok") {
+    return "connected";
+  }
+  if (outcome === "failed") {
+    return "lost";
+  }
+  throw new Error(`resultado desconhecido: ${outcome}`);
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseSnapshot, planUpdate } from "../../src/cidadolandia/web/state.js";
+import { nextConnection, parseSnapshot, planUpdate } from "../../src/cidadolandia/web/state.js";
 
 const api = { name: "api", state: "working", label: "trabalhando" };
 const site = { name: "site", state: "stopped", label: "parado" };
@@ -127,4 +127,25 @@ test("planUpdate passes names with markup characters through untouched, as text"
 
   assert.equal(plan.create[0].name, name);
   assert.deepEqual(plan.order, [name]);
+});
+
+for (const [current, outcome, expected] of [
+  ["connecting", "ok", "connected"],
+  ["connecting", "failed", "lost"],
+  ["connected", "failed", "lost"],
+  ["connected", "ok", "connected"],
+  ["lost", "ok", "connected"],
+  ["lost", "failed", "lost"],
+]) {
+  test(`nextConnection goes from ${current} to ${expected} on ${outcome}`, () => {
+    assert.equal(nextConnection(current, outcome), expected);
+  });
+}
+
+test("nextConnection throws for a connection it does not know", () => {
+  assert.throws(() => nextConnection("sumida", "ok"));
+});
+
+test("nextConnection throws for an outcome it does not know", () => {
+  assert.throws(() => nextConnection("connected", "talvez"));
 });

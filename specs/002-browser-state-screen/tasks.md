@@ -9,7 +9,7 @@ description: "Lista de tarefas: tela de estado no navegador"
 
 **Prerequisites**: [plan.md](./plan.md), [spec.md](./spec.md), [research.md](./research.md), [data-model.md](./data-model.md), [contracts/](./contracts/), [quickstart.md](./quickstart.md)
 
-**Tests**: obrigatórios. A constituição (princípio I) exige teste em toda feature. Em cada história, os testes são escritos antes da implementação e DEVEM falhar primeiro. Testes de Python rodam com `.venv/bin/pytest` e os da lógica da tela com `node --test tests/js`.
+**Tests**: obrigatórios. A constituição (princípio I) exige teste em toda feature. Em cada história, os testes são escritos antes da implementação e DEVEM falhar primeiro. Testes de Python rodam com `.venv/bin/pytest` e os da lógica da tela com `node --test "tests/js/*.test.js"`.
 
 **Organization**: tarefas agrupadas por história de usuário, para cada uma ser implementada e testada sozinha.
 
@@ -68,7 +68,7 @@ description: "Lista de tarefas: tela de estado no navegador"
 - [ ] T014 [US1] Criar `src/cidadolandia/web/main.js` (versão da história 1): ao carregar, faz um `fetch("/state", { cache: "no-store" })`, converte com `parseSnapshot` e aplica o resultado de `planUpdate` ao `<ul id="blocks">`. Cada bloco é um `<li class="block" data-state="...">` com `data-name`, uma linha de nome e uma de rótulo, preenchidas só com `textContent`. Mexe só nos blocos de `create`, `update` e `remove`, e reordena segundo `order`. Esconde o `#status-message` quando há projetos; com lista vazia, mostra `Nenhum projeto cadastrado.`. Sem `innerHTML`, sem `console`, sem `localStorage` nem `cookie`. Tratar a falha da consulta fica para a história 3, mas o erro não pode ser engolido: deixar a promessa rejeitar. Depende de T011 e T012.
 - [ ] T015 [US1] Em `src/cidadolandia/api.py`, montar `StaticFiles(directory=<pasta web ao lado do módulo>, html=True)` em `/`, DEPOIS das rotas `POST /events` e `GET /state`, para elas terem prioridade. Depende de T012, T013 e T014 (a pasta e os arquivos precisam existir).
 
-**Checkpoint**: `.venv/bin/pytest` e `node --test tests/js` passam. Abrir a página e conferir os blocos (quickstart, passo 4). Commits sugeridos: `feat: lógica pura dos blocos da tela` (T009, T011), `feat: página com um bloco por projeto` (T010, T012 a T015).
+**Checkpoint**: `.venv/bin/pytest` e `node --test "tests/js/*.test.js"` passam. Abrir a página e conferir os blocos (quickstart, passo 4). Commits sugeridos: `feat: lógica pura dos blocos da tela` (T009, T011), `feat: página com um bloco por projeto` (T010, T012 a T015).
 
 ---
 
@@ -87,7 +87,7 @@ description: "Lista de tarefas: tela de estado no navegador"
 - [ ] T017 [US2] Implementar `src/cidadolandia/web/watcher.js` (módulo ES): `startWatcher(options)` conforme T016, devolvendo `{ pollNow, stop }`. Recebe `fetchSnapshot`, `setTimer`, `clearTimer` por parâmetro (não usa `fetch`, `setTimeout` nem DOM direto), para ser testado sem navegador. O limite de 2 s por consulta fica para a história 3. Depende de T016 e T011.
 - [ ] T018 [US2] Em `src/cidadolandia/web/main.js`, trocar o `fetch` único por `startWatcher`: `fetchSnapshot` faz `fetch("/state", { cache: "no-store", signal })` e devolve o JSON (lançando erro se `response.ok` for falso); `onSnapshot` aplica o `planUpdate` ao DOM como na T014, comparando com o que está na tela, de modo que blocos sem mudança não são tocados (FR-008); `onFailure` por enquanto não faz nada além de deixar o laço seguir (a história 3 trata). `setTimer` e `clearTimer` vêm de `setTimeout` e `clearTimeout`. Chamar `pollNow()` no evento `visibilitychange` quando `document.visibilityState === "visible"`. Depende de T017.
 
-**Checkpoint**: `node --test tests/js` e `.venv/bin/pytest` passam. Quickstart, passos 4 e 6. Commit sugerido: `feat: tela consulta o estado a cada segundo` (T016 a T018).
+**Checkpoint**: `node --test "tests/js/*.test.js"` e `.venv/bin/pytest` passam. Quickstart, passos 4 e 6. Commit sugerido: `feat: tela consulta o estado a cada segundo` (T016 a T018).
 
 ---
 
@@ -110,7 +110,7 @@ description: "Lista de tarefas: tela de estado no navegador"
 - [ ] T024 [P] [US3] Em `src/cidadolandia/web/screen.css`, acrescentar: faixa `#connection-banner` no topo, visível sem rolar a página, `#991b1b` com `#ffffff`; com `body[data-connection="lost"]`, cada `.block` fica `#e5e7eb` com texto `#374151`, listrado e com borda tracejada, sobrepondo as cores dos estados; a marca `.stale-tag` (texto `desatualizado`) escondida por padrão e visível só com `body[data-connection="lost"]`. Em `src/cidadolandia/web/index.html`, nada muda além do que a T012 já tem. Depende de T021.
 - [ ] T025 [US3] Em `src/cidadolandia/web/main.js`: guardar a conexão (começa em `connecting`) e atualizá-la com `nextConnection` a cada `onSnapshot` (`"ok"`) e `onFailure` (`"failed"`); refletir o valor em `document.body.dataset.connection`; mostrar e esconder a faixa pelo atributo `hidden`; incluir em cada bloco o `<span class="stale-tag">desatualizado</span>`; enquanto estiver em `connecting`, mostrar `Conectando ao servidor…`; com a conexão perdida, manter os blocos como estavam (agora marcados como desatualizados) e, se nunca houve resposta, não inventar blocos (a lista fica vazia e a faixa aparece); ao voltar a `connected`, aplicar o estado completo recebido (inclusive o que mudou durante a queda). O JavaScript não escreve estilo no elemento nem registra o erro no console. Depende de T022, T023 e T024.
 
-**Checkpoint**: `node --test tests/js` e `.venv/bin/pytest` passam. Quickstart, passo 5. Commit sugerido: `feat: avisa quando a tela perde a conexão` (T019 a T025).
+**Checkpoint**: `node --test "tests/js/*.test.js"` e `.venv/bin/pytest` passam. Quickstart, passo 5. Commit sugerido: `feat: avisa quando a tela perde a conexão` (T019 a T025).
 
 ---
 
@@ -128,7 +128,7 @@ description: "Lista de tarefas: tela de estado no navegador"
 
 ### Implementation for User Story 4
 
-- [ ] T029 [US4] Rodar `.venv/bin/pytest` e `node --test tests/js`. Se algum teste de T026 a T028 falhar, corrigir o código da causa (nunca enfraquecer o teste) e anotar qual regra estava furada. Depois conferir à mão o passo 7 do [quickstart.md](./quickstart.md): sem controles na página, só `GET /state` na aba Rede, conexão recusada de outra máquina. Depende de T026, T027 e T028.
+- [ ] T029 [US4] Rodar `.venv/bin/pytest` e `node --test "tests/js/*.test.js"`. Se algum teste de T026 a T028 falhar, corrigir o código da causa (nunca enfraquecer o teste) e anotar qual regra estava furada. Depois conferir à mão o passo 7 do [quickstart.md](./quickstart.md): sem controles na página, só `GET /state` na aba Rede, conexão recusada de outra máquina. Depende de T026, T027 e T028.
 
 **Checkpoint**: tudo passa. Commit sugerido: `test: garante que a tela só observa e é local` (T026 a T029).
 
@@ -136,9 +136,9 @@ description: "Lista de tarefas: tela de estado no navegador"
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T030 [P] Atualizar `CLAUDE.md`: na lista de Comandos, acrescentar `Testar a tela: node --test tests/js (precisa do Node 22.7 ou mais novo)` e o endereço da tela (`http://127.0.0.1:8765/`, porta da configuração); na seção Stack, trocar "Por enquanto o estado aparece só no terminal" para dizer que aparece no terminal e numa página simples no navegador (HTML, CSS e JavaScript sem build), mantendo TypeScript e PixiJS como proposta da tela gráfica de outra feature. Commit: `docs: documenta a tela e o comando de teste js`.
+- [ ] T030 [P] Atualizar `CLAUDE.md`: na lista de Comandos, acrescentar `Testar a tela: node --test "tests/js/*.test.js" (precisa do Node 22.7 ou mais novo)` e o endereço da tela (`http://127.0.0.1:8765/`, porta da configuração); na seção Stack, trocar "Por enquanto o estado aparece só no terminal" para dizer que aparece no terminal e numa página simples no navegador (HTML, CSS e JavaScript sem build), mantendo TypeScript e PixiJS como proposta da tela gráfica de outra feature. Commit: `docs: documenta a tela e o comando de teste js`.
 - [ ] T031 Seguir o [quickstart.md](./quickstart.md) inteiro num navegador de verdade (passos 3 a 8) e registrar o resultado de cada passo em `specs/002-browser-state-screen/research.md`, no item 11, no mesmo formato do que a feature 001 fez: o que foi confirmado, o que não foi exercitado e qualquer achado que mude o plano. Conferir em especial os três pontos do item 11 (o ícone `data:,` com a política de segurança, a aba em segundo plano e o cancelamento da consulta com `AbortSignal`). Se o `data:,` for bloqueado, trocar por um ícone servido pelo próprio servidor e acrescentar o teste. Commit: `docs: registra a verificação da tela no navegador`.
-- [ ] T032 [P] Rodar a checagem final e mostrar a saída completa: `.venv/bin/pytest`, `node --test tests/js`, `.venv/bin/ruff check .` e `.venv/bin/ruff format --check .`. Tudo deve passar, sem avisos. Corrigir só o que a feature quebrou.
+- [ ] T032 [P] Rodar a checagem final e mostrar a saída completa: `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e `.venv/bin/ruff format --check .`. Tudo deve passar, sem avisos. Corrigir só o que a feature quebrou.
 - [ ] T033 Avisar que a feature está pronta para a sua revisão (constituição, princípio V): resumir o que mudou por história e o que ficou sem teste automático (o `main.js`, só coberto pelo quickstart). Não abrir PR nem mesclar sem você pedir.
 
 ---

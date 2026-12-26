@@ -128,7 +128,7 @@
   (sem `<button>`, `<input>`, `<form>`, `<textarea>`, `<select>`, sem `http://` ou `https://`, só `GET /state` no
   JavaScript). O `test_privacy.py` ganha o caso de procurar a pasta do projeto e um marcador secreto nas
   respostas.
-- **`node --test tests/js`**: `state.js` (validar a resposta, planejar as mudanças) e `watcher.js` (conectada,
+- **`node --test "tests/js/*.test.js"`**: `state.js` (validar a resposta, planejar as mudanças) e `watcher.js` (conectada,
   perdida, limite de 2 s, recuperação, nunca duas consultas ao mesmo tempo). O laço recebe `fetch`, temporizadores
   e funções de aviso por parâmetro, então os testes não precisam de navegador. Usa só o que vem no Node, sem pacote
   npm, e, por não ter `package.json`, os arquivos `.js` entram como módulos pela detecção automática do Node 22.7+.

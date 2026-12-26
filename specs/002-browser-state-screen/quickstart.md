@@ -16,7 +16,7 @@ passo 4.
 
 ```sh
 .venv/bin/pytest
-node --test tests/js
+node --test "tests/js/*.test.js"
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
 ```

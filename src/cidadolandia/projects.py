@@ -31,7 +31,7 @@ def absolute_folder(cwd):
         return None
 
 
-# só lê arquivos: a cidade observa e nunca executa comandos, nem o git
+# só lê arquivos: aqui o servidor observa e nunca executa comandos, nem o git
 def main_repository_of_worktree(folder):
     for directory in (folder, *folder.parents):
         git_path = directory / ".git"

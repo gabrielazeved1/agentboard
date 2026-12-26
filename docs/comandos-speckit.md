@@ -6,8 +6,8 @@ Revise o resultado de cada um antes de rodar o próximo.
 ## 1. Constitution (uma vez)
 
 ```
-/speckit.constitution Toda feature tem teste. A cidade só observa os agentes
-e nunca executa comandos. O servidor só aceita conexões da própria máquina.
+/speckit.constitution Toda feature tem teste. O servidor só age em terminal com o controle
+ligado de propósito, e nunca por conta própria. O servidor só aceita conexões da própria máquina.
 Não grave código nem segredos em log. Nada é mesclado sem minha revisão.
 Seja curto e não acrescente princípios que eu não pedi.
 ```

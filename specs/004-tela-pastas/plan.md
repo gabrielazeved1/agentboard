@@ -86,6 +86,7 @@ src/cidadolandia/web/
 tests/
 ├── js/state.test.js      # muda: casos de assignColors e de countByState
 ├── js/colors.test.js     # novo: ler e gravar o mapa, com storage falhando ou com dados inválidos
+├── js/main.test.js       # novo (da revisão): o main.js inteiro num DOM de mentira, sem navegador
 ├── svg_reader.py         # novo: desenha os ícones do sprite em grade, para o teste de silhueta
 ├── test_svg_reader.py    # novo: testes do svg_reader
 ├── test_web_files.py     # muda: testes da cidade viram testes da pasta

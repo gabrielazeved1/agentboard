@@ -30,6 +30,6 @@ lidos e controlados pelo servidor, que chama o tmux sem shell.
 - Não gravar código, comandos nem segredos vindos dos eventos.
 - Falha na tela nunca pode atrapalhar o Claude Code.
 - A constituição em `.specify/memory/constitution.md` prevalece sobre estas regras.
-- Toda imagem de `src/cidadolandia/web/img` precisa de um registro em `images-licenses.toml` (origem, autor
+- Toda imagem de `src/cidadolandia/web/img` (hoje a tela não usa nenhuma) precisa de um registro em `images-licenses.toml` (origem, autor
   e licença `MIT` ou `CC0-1.0`).
 - Código em inglês, textos da tela em português.

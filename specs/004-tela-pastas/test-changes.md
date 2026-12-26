@@ -167,6 +167,16 @@ mais imagem. O que ela provava (nenhuma imagem leva o marcador nem o caminho da 
 `test_web_has_no_image_file`: sem imagem, não há o que vazar. O resto do teste, que olha a página, os scripts, o
 `/state`, o log e a saída do terminal, não muda.
 
+## Acrescentados depois da revisão
+
+| Teste | O que prova |
+| --- | --- |
+| `tests/js/main.test.js` (14 testes) | o `main.js` de verdade num DOM de mentira: pasta atualizada no lugar, sem recriar nem mover; cor só muda quando os nomes mudam; mapa gravado só quando mudou; valor de outra aba vence o da memória; projeto removido libera a cor; contagem e item "desconhecido" escondidos; mensagem de estado; conexão perdida e recuperada; armazenamento nulo, bloqueado ou cheio. Conferido quebrando o `main.js` de cinco jeitos, e cada um fez teste falhar |
+| `test_the_waiting_folder_keeps_the_same_size_as_the_others` | a borda mais grossa é compensada no padding, e nenhuma pasta muda de lugar (FR-013) |
+| `test_the_sprite_takes_no_room_in_the_page` | o sprite fica fora do fluxo |
+| `test_the_palette_size_in_the_script_is_the_number_of_colors_in_the_css` | `PALETTE_SIZE` do JS, o do teste e as regras do CSS são o mesmo número |
+| `test_the_folder_sizes_in_the_css_estimate_that_twelve_fit_in_1280_by_720` (era `test_the_folders_fit_twelve_in_a_1280_by_720_window`) | mesmo limite, agora com a altura da pasta tirada do CSS; o nome diz que é estimativa |
+
 ## `tests/test_state_endpoint.py` (não estava no plano: também testava as imagens servidas)
 
 | Teste | O que acontece |

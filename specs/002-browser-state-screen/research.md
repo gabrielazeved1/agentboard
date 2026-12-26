@@ -197,3 +197,7 @@ Complemento de 2026-12-26 (tarefa T035, da convergência):
 9. **Achado**: esse caso não acontece pelo uso normal, porque a configuração da feature 001 recusa zero projetos
    (`nenhum projeto cadastrado`). O passo 6.3 do quickstart mandava subir o servidor assim e esperava a página,
    o que nunca funcionaria. O passo foi corrigido para conferir a recusa.
+10. **Confirmado** (tarefa T037): a pasta `web/` entra no pacote instalado. Uma wheel construída numa cópia
+    temporária (`pip wheel . --no-deps`, com o `setuptools` baixado no ambiente isolado do build) trouxe
+    `cidadolandia/web/index.html`, `screen.css`, `state.js`, `watcher.js` e `main.js`. O `package-data` do
+    `pyproject.toml` está certo. Não instalei a wheel para rodar o servidor, só conferi o conteúdo.

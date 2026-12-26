@@ -1,4 +1,4 @@
-import { buildLink, parseLink, stripToken } from "./terminal-link.js";
+import { buildLink, openFullscreen, parseLink, stripToken } from "./terminal-link.js";
 import { startWatcher } from "./watcher.js";
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -11,6 +11,8 @@ export const MESSAGES = {
   tokenLabel: "Token do servidor",
   tokenButton: "Mostrar terminal",
   tokenHelp: "Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token.",
+  blocked:
+    "O navegador bloqueou a abertura da aba. Permita pop-ups para este endereço e clique de novo.",
 };
 
 // aceita o token puro ou o link inteiro que o servidor mostra, com espaços em volta
@@ -259,6 +261,18 @@ export function createTerminalPanel({
     opener?.focus();
   }
 
+  // a aba de tela cheia é a mesma para a mesma sessão: o segundo clique só a traz à frente
+  elements.fullscreen.addEventListener("click", () => {
+    elements.message.hidden = true;
+    if (current === null || chosen === null) {
+      return;
+    }
+    const opened = openFullscreen({ project: current.project, session: chosen, token });
+    if (opened === "blocked") {
+      elements.message.textContent = MESSAGES.blocked;
+      elements.message.hidden = false;
+    }
+  });
   elements.close.addEventListener("click", close);
   elements.form.addEventListener("submit", (event) => {
     event.preventDefault();

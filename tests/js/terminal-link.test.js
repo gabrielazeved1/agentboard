@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   applyHashChange,
   buildLink,
+  openFullscreen,
   parseLink,
   stripToken,
   windowName,
@@ -175,4 +176,54 @@ test("applyHashChange does nothing for an empty or broken fragment", () => {
 test("applyHashChange needs both project and session to switch", () => {
   assert.equal(applyHashChange({ current: CURRENT, hash: "#project=site" }).switchTo, null);
   assert.equal(applyHashChange({ current: CURRENT, hash: "#session=x" }).switchTo, null);
+});
+
+function fakeOpen(result) {
+  const calls = [];
+  const open = (...args) => {
+    calls.push(args);
+    return result;
+  };
+  return { open, calls };
+}
+
+test("openFullscreen opens the terminal page named after the session, with two arguments", () => {
+  const win = { focused: 0, focus() { this.focused += 1; } };
+  const { open, calls } = fakeOpen(win);
+
+  const result = openFullscreen({ open, project: "api", session: "dev", token: "t0k" });
+
+  assert.equal(result, "opened");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].length, 2);
+  assert.equal(calls[0][0], "terminal.html#project=api&session=dev&token=t0k");
+  assert.equal(calls[0][1], windowName("api", "dev"));
+  assert.equal(win.focused, 1);
+});
+
+test("openFullscreen opens the whole page, never the embedded one", () => {
+  const { open, calls } = fakeOpen({ focus() {} });
+
+  openFullscreen({ open, project: "api", session: "dev", token: "t" });
+
+  assert.equal(calls[0][0].includes("embed"), false);
+});
+
+test("openFullscreen says blocked, and does not throw, when the browser refuses", () => {
+  const { open } = fakeOpen(null);
+
+  assert.equal(openFullscreen({ open, project: "api", session: "dev", token: "t" }), "blocked");
+});
+
+test("the same session always gets the same tab name and others get another one", () => {
+  const first = fakeOpen({ focus() {} });
+  const second = fakeOpen({ focus() {} });
+  const other = fakeOpen({ focus() {} });
+
+  openFullscreen({ open: first.open, project: "api", session: "dev", token: "a" });
+  openFullscreen({ open: second.open, project: "api", session: "dev", token: "b" });
+  openFullscreen({ open: other.open, project: "api", session: "testes", token: "a" });
+
+  assert.equal(first.calls[0][1], second.calls[0][1]);
+  assert.notEqual(first.calls[0][1], other.calls[0][1]);
 });

@@ -1,7 +1,13 @@
 import { Terminal } from "./xterm.mjs";
-import { applyHashChange, parseLink, stripToken, windowTitle } from "./terminal-link.js";
+import {
+  applyHashChange,
+  openFullscreen,
+  parseLink,
+  stripToken,
+  windowTitle,
+} from "./terminal-link.js";
 import { openTerminalSocket, socketUrl } from "./terminal-socket.js";
-import { parseTokenInput } from "./terminals.js";
+import { MESSAGES, parseTokenInput } from "./terminals.js";
 
 const STATE_TEXTS = {
   connecting: "Conectando…",
@@ -14,6 +20,7 @@ const STATE_TEXTS = {
 const container = document.getElementById("terminal");
 const stateLabel = document.getElementById("terminal-state");
 const nameLabel = document.getElementById("terminal-name");
+const message = document.getElementById("terminal-message");
 const form = document.getElementById("token-form");
 const tokenInput = document.getElementById("token-input");
 const tokenError = document.getElementById("token-error");
@@ -119,6 +126,20 @@ form.addEventListener("submit", (event) => {
   connect();
 });
 
+// no quadro, clicar no terminal abre a tela cheia noutra aba. quem só selecionou texto não abre nada.
+// o clique não manda nada à sessão: o socket só lê
+function openFullscreenTab() {
+  if (current.project === null || token === null || window.getSelection().toString() !== "") {
+    return;
+  }
+  message.hidden = true;
+  const opened = openFullscreen({ project: current.project, session: current.session, token });
+  if (opened === "blocked") {
+    message.textContent = MESSAGES.blocked;
+    message.hidden = false;
+  }
+}
+
 // trocar só o fragmento não recarrega a página: é assim que o quadro troca de sessão no iframe
 window.addEventListener("hashchange", () => {
   const change = applyHashChange({ current, hash: window.location.hash });
@@ -133,6 +154,12 @@ window.addEventListener("hashchange", () => {
 
 const link = parseLink(window.location.hash);
 document.body.dataset.mode = link.embed ? "embed" : "full";
+if (link.embed) {
+  container.addEventListener("click", openFullscreenTab);
+} else {
+  // a aba aberta pela página principal não precisa dela para nada
+  window.opener = null;
+}
 takeTokenFromAddress();
 if (link.project !== null && link.session !== null) {
   start(link.project, link.session);

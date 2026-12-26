@@ -750,3 +750,46 @@ def test_the_read_only_notice_is_always_on_the_terminal():
     )
     assert bar_tag and "hidden" not in bar_tag.group(0)
     assert panel_tag and "hidden" not in panel_tag.group(0)
+
+
+def test_the_fullscreen_call_has_no_noopener():
+    scripts = own_scripts()
+
+    callers = [name for name, text in scripts.items() if "window.open(" in text]
+    assert callers == ["terminal-link.js"]
+    link = scripts["terminal-link.js"]
+    assert link.count("window.open(") == 1
+    assert re.search(r"window\.open\(\s*\w+\s*,\s*\w+\s*\)", link)
+    for name, text in scripts.items():
+        assert "noopener" not in text, name
+
+
+def test_the_token_is_stripped_from_the_address():
+    scripts = own_scripts()
+
+    assert "history.replaceState" in scripts["terminal.js"]
+    assert "history.replaceState" in scripts["main.js"]
+    assert "replaceUrl(" in scripts["terminals.js"]
+    for name, text in scripts.items():
+        for word in ["history.state", "history.pushState", "location.assign", "location.replace("]:
+            assert word not in text, f"{word} em {name}"
+        assert not re.search(r"location\.(hash|href|search)\s*=[^=]", text), name
+    for name in ("terminal.js", "terminals.js", "terminal-socket.js", "terminal-link.js"):
+        assert "localStorage" not in scripts[name], name
+
+
+def test_the_title_is_set_with_text_only():
+    script = read_web_file("terminal.js")
+
+    assert "document.title = windowTitle(" in script
+    assert "innerHTML" not in script
+
+
+def test_the_terminal_page_has_embed_and_fullscreen_rules():
+    css = read_web_file("terminal.css")
+
+    assert re.search(r'(?m)^body\[data-mode="embed"\]\s*\{', css)
+    full = re.search(r'(?m)^body\[data-mode="full"\]\s*\{([^}]*)\}', css)
+    assert full
+    assert re.search(r"height:\s*100d?vh", full.group(1))
+    assert "max-width" not in css

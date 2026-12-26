@@ -180,7 +180,17 @@ function fakeTimers() {
   };
 }
 
-const NAMES = ["panel", "project", "close", "message", "form", "input", "error", "session"];
+const NAMES = [
+  "panel",
+  "project",
+  "close",
+  "message",
+  "form",
+  "input",
+  "error",
+  "session",
+  "fullscreen",
+];
 
 function fakePanel({ enabled = true, hash = "", sessionsStatus = 200, sessions = [] } = {}) {
   const elements = Object.fromEntries(NAMES.map((name) => [name, fakeElement()]));
@@ -514,4 +524,61 @@ test("closing the panel stops asking for the sessions", async () => {
   fake.elements.close.dispatch("click");
 
   assert.equal(fake.timers.pendingPolls(), 0);
+});
+
+function withOpenWindow(result) {
+  const opened = [];
+  globalThis.window = {
+    open: (...args) => {
+      opened.push(args);
+      return result;
+    },
+  };
+  return opened;
+}
+
+test("the fullscreen button opens the tab of the chosen session with the token in the fragment", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  fake.elements.buttons.children[1].firstElementChild.dispatch("click");
+  const win = { focused: 0, focus() { this.focused += 1; } };
+  const opened = withOpenWindow(win);
+
+  fake.elements.fullscreen.dispatch("click");
+
+  assert.deepEqual(opened, [
+    [`terminal.html#project=api&session=api-testes&token=${TOKEN}`, "cidadolandia:api/api-testes"],
+  ]);
+  assert.equal(win.focused, 1);
+  assert.equal(fake.elements.message.hidden, true);
+});
+
+test("a blocked tab shows the warning and the sessions stay on the screen", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  withOpenWindow(null);
+
+  fake.elements.fullscreen.dispatch("click");
+
+  assert.equal(fake.elements.message.hidden, false);
+  assert.equal(fake.elements.message.textContent, MESSAGES.blocked);
+  assert.equal(fake.elements.session.hidden, false);
+});
+
+test("the blocked warning goes away on the next try that works", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  withOpenWindow(null);
+  fake.elements.fullscreen.dispatch("click");
+
+  withOpenWindow({ focus() {} });
+  fake.elements.fullscreen.dispatch("click");
+
+  assert.equal(fake.elements.message.hidden, true);
+});
+
+test("the fullscreen button does nothing while no session is chosen", async () => {
+  const { fake } = await openWithSessions([]);
+  const opened = withOpenWindow({ focus() {} });
+
+  fake.elements.fullscreen.dispatch("click");
+
+  assert.deepEqual(opened, []);
 });

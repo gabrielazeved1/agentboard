@@ -140,6 +140,7 @@ function buildPage() {
       "token-input",
       "token-error",
       "terminal-session",
+      "terminal-fullscreen",
     ].map((id) => [id, Object.assign(new FakeElement(), { hidden: id !== "terminal-project" })]),
   );
   panelElements["terminal-project"].hidden = false;

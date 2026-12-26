@@ -80,3 +80,22 @@ export function applyHashChange({ current, hash }) {
     link.token !== null && switchTo === null && RECONNECTABLE_STATES.includes(current.state);
   return { token: link.token, switchTo, reconnect };
 }
+
+// o mesmo nome faz o navegador trazer à frente a aba da sessão em vez de abrir outra. a aba não é
+// isolada da página que a abriu, porque o nome só acha abas do mesmo grupo. o token vai só no fragmento
+export function openFullscreen({
+  open = (url, name) => window.open(url, name),
+  project,
+  session,
+  token,
+}) {
+  const win = open(
+    `terminal.html${buildLink({ project, session, token })}`,
+    windowName(project, session),
+  );
+  if (!win) {
+    return "blocked";
+  }
+  win.focus();
+  return "opened";
+}

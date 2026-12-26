@@ -689,14 +689,22 @@ def test_the_socket_script_has_one_send_and_it_is_the_open_message():
     socket = read_web_file("terminal-socket.js")
 
     assert socket.count(".send(") == 1
-    lines = socket.splitlines()
-    index = next(i for i, line in enumerate(lines) if ".send(" in line)
-    assert "socket.onopen = () => {" in lines[index - 1]
-    assert 'type: "open"' in lines[index]
+    send_position = socket.index(".send(")
+    assert (
+        socket.index("socket.onopen = () => {") < send_position < socket.index("socket.onmessage")
+    )
+    assert 'socket.send(JSON.stringify({ type: "open"' in socket
     # nenhuma função exportada devolve o socket nem um jeito de enviar
     exported = re.findall(r"export (?:async )?function (\w+)", socket)
-    assert sorted(exported) == ["nextTerminalState", "openTerminalSocket", "socketUrl"]
-    assert "return { stop" in socket
+    assert sorted(exported) == [
+        "eventForClose",
+        "nextTerminalState",
+        "openTerminalSocket",
+        "socketUrl",
+    ]
+    returned = socket[socket.rindex("  return {") :]
+    assert re.findall(r"^    (\w+)\(\)", returned, re.MULTILINE) == ["stop"]
+    assert "current" not in returned.split("stop()")[0]
 
 
 EVERYTHING_THE_USER_DOES = [
@@ -828,3 +836,48 @@ def test_the_terminal_message_is_a_status_region():
     assert tag
     assert 'role="status"' in tag.group(0)
     assert re.search(r"\bhidden\b", tag.group(0))
+
+
+def css_rule(css, selector):
+    match = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert match, f"sem a regra {selector}"
+    return match.group(1)
+
+
+def test_the_panel_is_marked_when_the_connection_to_the_server_is_lost():
+    rule = css_rule(read_web_file("screen.css"), 'body[data-connection="lost"] #terminal-panel')
+
+    assert "dashed" in rule
+    for color in FOUR_STATE_COLORS:
+        assert color not in rule
+
+
+def test_the_terminal_marks_stale_and_ended_differently_from_each_other_and_from_live():
+    css = read_web_file("terminal.css")
+    stale = css_rule(css, 'body[data-state="stale"] #terminal-state')
+    ended = css_rule(css, 'body[data-state="ended"] #terminal-state')
+
+    assert "dashed" in stale
+    assert "double" in ended
+    assert stale != ended
+    # ao vivo não tem regra própria: é a aparência de base, sem tracejado nem tarja
+    assert 'body[data-state="live"]' not in css
+    assert "dashed" not in css_rule(css, "#terminal-state")
+    for color in FOUR_STATE_COLORS:
+        assert color not in stale + ended
+
+
+def test_the_terminal_page_has_the_state_and_the_connection_banner():
+    page = read_web_file("terminal.html")
+
+    assert re.search(r'<span id="terminal-state" role="status">', page)
+    assert re.search(r'<p id="connection-banner" role="alert" hidden>', page)
+
+
+def test_the_terminal_page_reacts_to_a_drop_a_refusal_and_a_refused_token():
+    script = read_web_file("terminal.js")
+
+    assert "onTokenRejected" in script
+    assert "onRefused" in script
+    assert "banner.hidden" in script
+    assert "terminal.reset()" in script and "terminal.resize(columns, rows)" in script

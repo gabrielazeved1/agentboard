@@ -732,15 +732,157 @@ test("the switch between the explanation and the sessions never moves the focus"
   }
 });
 
-test("when the sessions disappear the explanation comes back", async () => {
-  const { fake } = await openWithSessions(SESSIONS);
-
+test("when the sessions disappear after the folder is reopened the explanation comes back", async () => {
+  const { fake, panel } = await openWithSessions(SESSIONS);
+  fake.elements.close.dispatch("click");
   fake.state.sessions = [];
-  fake.timers.fireNextPoll();
-  await settle();
+
+  await openAndSettle(panel, "api");
 
   assert.equal(fake.elements.message.textContent, NO_SESSION_TEXT);
   assert.equal(fake.elements.session.hidden, true);
   assert.deepEqual(buttonNames(fake), []);
   assert.equal(fake.timers.pendingPolls(), 1);
+});
+
+const API_DEV_ENDED = { name: "api-dev", state: "ended" };
+const API_TESTES_LIVE = { name: "api-testes", state: "live" };
+
+test("planSessionButtons marks the chosen session that left the list as ended and keeps it", () => {
+  const previous = planSessionButtons([], SESSIONS);
+
+  const plan = planSessionButtons(previous, [SESSIONS[1]], "api-dev");
+
+  assert.deepEqual(plan, [API_TESTES_LIVE, API_DEV_ENDED]);
+});
+
+test("planSessionButtons drops a session that left the list when it was not the chosen one", () => {
+  const previous = planSessionButtons([], SESSIONS);
+
+  assert.deepEqual(planSessionButtons(previous, [SESSIONS[0]], "api-dev"), [
+    { name: "api-dev", state: "live" },
+  ]);
+});
+
+test("planSessionButtons keeps the ended chosen one until another is chosen", () => {
+  const ended = [API_TESTES_LIVE, API_DEV_ENDED];
+
+  assert.deepEqual(planSessionButtons(ended, [SESSIONS[1]], "api-dev"), ended);
+  assert.deepEqual(planSessionButtons(ended, [SESSIONS[1]], "api-testes"), [API_TESTES_LIVE]);
+});
+
+test("planSessionButtons puts a new session at the end of the live ones without touching the choice", () => {
+  const previous = planSessionButtons([], SESSIONS);
+  const born = { name: "api-novo", columns: 80, rows: 24 };
+
+  const plan = planSessionButtons(previous, [...SESSIONS, born], "api-testes");
+
+  assert.deepEqual(
+    plan.map((item) => item.name),
+    ["api-dev", "api-testes", "api-novo"],
+  );
+  assert.equal(chooseSession([...SESSIONS, born], "api-testes"), "api-testes");
+});
+
+test("a session that comes back with the same name is live again", () => {
+  const ended = [API_TESTES_LIVE, API_DEV_ENDED];
+
+  assert.deepEqual(planSessionButtons(ended, SESSIONS, "api-dev"), [
+    { name: "api-dev", state: "live" },
+    API_TESTES_LIVE,
+  ]);
+});
+
+async function endTheChosenSession(fake) {
+  fake.state.sessions = [SESSIONS[1]];
+  fake.timers.fireNextPoll();
+  await settle();
+}
+
+test("the button of the session that ended says so and the frame keeps the last content", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  const frameBefore = fake.elements.frame.getAttribute("src");
+
+  await endTheChosenSession(fake);
+
+  assert.deepEqual(buttonNames(fake), ["api-testes", "api-dev, encerrada"]);
+  assert.deepEqual(pressed(fake), ["api-dev, encerrada"]);
+  assert.equal(fake.elements.frame.getAttribute("src"), frameBefore);
+  assert.equal(fake.elements.message.hidden, true);
+});
+
+test("choosing another session drops the ended button", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  await endTheChosenSession(fake);
+
+  fake.elements.buttons.children[0].firstElementChild.dispatch("click");
+
+  assert.deepEqual(buttonNames(fake), ["api-testes"]);
+  assert.deepEqual(pressed(fake), ["api-testes"]);
+});
+
+test("when the only session being watched ends, its last content stays instead of the explanation", async () => {
+  const { fake } = await openWithSessions([SESSIONS[0]]);
+  const frameBefore = fake.elements.frame.getAttribute("src");
+
+  fake.state.sessions = [];
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.deepEqual(buttonNames(fake), ["api-dev, encerrada"]);
+  assert.equal(fake.elements.frame.getAttribute("src"), frameBefore);
+  assert.equal(fake.elements.message.hidden, true);
+  assert.equal(fake.timers.pendingPolls(), 1);
+});
+
+test("reopening the folder throws the ended buttons away", async () => {
+  const { fake, panel } = await openWithSessions(SESSIONS);
+  await endTheChosenSession(fake);
+  fake.elements.close.dispatch("click");
+
+  await openAndSettle(panel, "api");
+
+  assert.deepEqual(buttonNames(fake), ["api-testes"]);
+});
+
+test("the ended button is marked by its text and by an attribute, not only by color", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  await endTheChosenSession(fake);
+
+  const [live, ended] = fake.elements.buttons.children.map((item) => item.firstElementChild);
+
+  assert.equal(live.getAttribute("data-state"), "live");
+  assert.equal(ended.getAttribute("data-state"), "ended");
+  assert.match(ended.textContent, /, encerrada$/);
+});
+
+test("a new session shows its button on the first check after it was born", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+
+  fake.state.sessions = [...SESSIONS, { name: "api-novo", columns: 80, rows: 24 }];
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.deepEqual(buttonNames(fake), ["api-dev", "api-testes", "api-novo"]);
+  assert.deepEqual(
+    fake.timers.timers.filter((timer) => timer.delay === 1000 && !timer.cancelled).length > 0,
+    true,
+  );
+});
+
+test("the panel keeps asking after a failed answer", async () => {
+  const { fake } = await openWithSessions(SESSIONS);
+  const original = fake.api.fetchSessions;
+  fake.api.fetchSessions = async () => {
+    throw new Error("sem rede");
+  };
+
+  fake.timers.fireNextPoll();
+  await settle();
+  fake.api.fetchSessions = original;
+  fake.state.sessions = [...SESSIONS, { name: "api-novo", columns: 80, rows: 24 }];
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.deepEqual(buttonNames(fake), ["api-dev", "api-testes", "api-novo"]);
 });

@@ -1,6 +1,8 @@
 import ast
 import asyncio
 import logging
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -250,3 +252,36 @@ def test_the_code_never_uses_a_shell_and_only_these_tmux_verbs():
         assert not forbidden_verbs & strings, name
         used |= strings
     assert {"-V", "list-sessions", "show-options", "attach-session"} <= used
+
+
+def test_cancelling_a_call_does_not_leave_the_tmux_process_behind(fake_tmux, fake_tmux_scenario):
+    fake_tmux_scenario.update(list_delay=5)
+    tmux = Tmux(str(fake_tmux), timeout=10)
+
+    async def scenario():
+        await tmux.status()  # aquece a versão: só a consulta de sessões fica lenta
+        task = asyncio.create_task(tmux.list_sessions())
+        deadline = asyncio.get_running_loop().time() + 5
+        while not any("list-sessions" in call["argv"] for call in fake_tmux_scenario.calls()):
+            assert asyncio.get_running_loop().time() < deadline, "o falso não foi chamado"
+            await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        (call,) = [c for c in fake_tmux_scenario.calls() if "list-sessions" in c["argv"]]
+        return call["pid"]
+
+    pid = run(scenario())
+
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and process_exists(pid):
+        time.sleep(0.05)
+    assert not process_exists(pid)
+
+
+def process_exists(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True

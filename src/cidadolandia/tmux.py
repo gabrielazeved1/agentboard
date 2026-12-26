@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 import os
 import re
@@ -163,6 +164,12 @@ class Tmux:
             output, error = await asyncio.wait_for(process.communicate(), self.timeout)
         except TimeoutError:
             process.kill()
+            await process.wait()
+            raise
+        except asyncio.CancelledError:
+            # a tarefa que chamou foi cancelada: o processo que este método abriu não fica solto
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
             await process.wait()
             raise
         return process.returncode, output.decode(errors="replace"), error.decode(errors="replace")

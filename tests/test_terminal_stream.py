@@ -363,3 +363,169 @@ def test_the_server_never_asks_tmux_to_kill_or_detach_anything(
     time.sleep(0.2)
     words = {word for call in fake_tmux_scenario.calls() for word in call["argv"]}
     assert not words & {"kill-session", "kill-server", "detach-client", "kill-window", "kill-pane"}
+
+
+CHECK_SECONDS = 0.2
+
+
+@pytest.fixture
+def watching_client(config, terminal_access, fake_tmux):
+    app = FastAPI()
+    add_terminal_routes(
+        app, config, terminal_access, Tmux(str(fake_tmux)), check_seconds=CHECK_SECONDS
+    )
+    return TestClient(app, base_url="http://127.0.0.1")
+
+
+def resize_of(frames):
+    return next((t for t in frames.texts if t["type"] == "resize"), None)
+
+
+def test_a_session_that_goes_away_sends_ended_and_closes_with_1000_in_two_seconds(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        (client,) = fake_tmux_scenario.attached()
+        started = time.monotonic()
+
+        fake_tmux_scenario.remove_session("api-dev")
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert {"type": "ended"} in frames.texts
+    assert frames.closed_with == 1000
+    assert time.monotonic() - started < 2
+    assert wait_until_gone(client["pid"], 2)
+
+
+def test_a_new_size_sends_resize_and_restarts_the_client_at_the_new_size(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        (old,) = fake_tmux_scenario.attached()
+
+        fake_tmux_scenario.update_session("api-dev", columns=100, rows=30)
+        frames = Frames(websocket).until(lambda f: b"tamanho 100x31" in f.data)
+        # fecha pelo lado do navegador para o laço do teste acabar
+        websocket.send_text("x")
+
+    assert resize_of(frames) == {"type": "resize", "columns": 100, "rows": 31}
+    clients = fake_tmux_scenario.attached()
+    assert len(clients) == 2
+    assert clients[1]["size"] == (100, 31)
+    assert wait_until_gone(old["pid"], 2)
+    assert b"tamanho 100x31" in frames.data
+
+
+def test_the_resize_comes_before_the_output_of_the_new_size(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        fake_tmux_scenario.update_session("api-dev", columns=100, rows=30)
+        order = []
+        while b"tamanho 100x31" not in b"".join(part for kind, part in order if kind == "bytes"):
+            message = websocket.receive()
+            if message.get("text") is not None:
+                order.append(("text", message["text"]))
+            elif message.get("bytes") is not None:
+                order.append(("bytes", message["bytes"]))
+        websocket.send_text("x")
+
+    kinds = [kind for kind, _ in order]
+    resize_position = kinds.index("text")
+    seen = b""
+    new_screen = None
+    for position, (kind, part) in enumerate(order):
+        if kind == "bytes":
+            seen += part
+            if b"tamanho 100x31" in seen:
+                new_screen = position
+                break
+    assert new_screen is not None
+    assert resize_position < new_screen
+    assert kinds.count("text") == 1
+
+
+def test_changing_only_the_status_line_restarts_with_fewer_rows(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        frames = read_ready_and_the_screen(websocket)
+        assert frames.texts[0]["rows"] == 51
+
+        fake_tmux_scenario.update_session("api-dev", status="off")
+        frames = Frames(websocket).until(lambda f: b"tamanho 200x50" in f.data)
+        websocket.send_text("x")
+
+    assert resize_of(frames) == {"type": "resize", "columns": 200, "rows": 50}
+    assert fake_tmux_scenario.attached()[1]["size"] == (200, 50)
+
+
+def test_without_a_change_the_client_is_never_restarted(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        time.sleep(CHECK_SECONDS * 6)
+        websocket.send_text("x")
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert len(fake_tmux_scenario.attached()) == 1
+    assert [t for t in frames.texts if t["type"] == "resize"] == []
+
+
+def read_until_closed_or_quiet(websocket, quiet_seconds):
+    time.sleep(quiet_seconds)
+    websocket.send_text("x")
+    return Frames(websocket).until(lambda f: False)
+
+
+def test_one_failed_check_is_not_taken_as_the_session_ending(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        # uma consulta que falha parece uma lista vazia, e a sessão segue viva
+        fake_tmux_scenario.update(list_failures_left=1)
+        frames = read_until_closed_or_quiet(websocket, 3)
+
+    assert {"type": "ended"} not in frames.texts
+    assert frames.closed_with == 1008
+    assert len(fake_tmux_scenario.attached()) == 1
+
+
+def test_two_failed_checks_in_a_row_count_as_the_session_being_gone(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        fake_tmux_scenario.update(list_failures_left=2)
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert {"type": "ended"} in frames.texts
+    assert frames.closed_with == 1000
+
+
+def test_only_one_check_runs_at_a_time_for_a_terminal(
+    watching_client, fake_tmux_scenario, the_clients_of_the_test
+):
+    fake_tmux_scenario.update(list_delay=0.5)
+    with connect(watching_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        before = len([c for c in fake_tmux_scenario.calls() if "list-sessions" in c["argv"]])
+        time.sleep(1.2)
+        after = len([c for c in fake_tmux_scenario.calls() if "list-sessions" in c["argv"]])
+        websocket.send_text("x")
+
+    # com 0,5 s por consulta e 0,2 s de intervalo, uma de cada vez dá no máximo 2 em 1,2 s
+    assert after - before <= 2

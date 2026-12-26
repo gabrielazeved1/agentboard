@@ -32,6 +32,13 @@ def fail(message, code):
     return code
 
 
+# falha só as próximas N consultas e depois volta ao normal, para o teste não depender de tempo
+def consume_one_list_failure(scenario):
+    scenario["list_failures_left"] -= 1
+    with open(os.environ["FAKE_TMUX_SCENARIO"], "w") as scenario_file:
+        json.dump(scenario, scenario_file)
+
+
 def list_sessions(scenario, arguments):
     if arguments != ["-F", LIST_FORMAT]:
         return fail(UNEXPECTED, 2)
@@ -41,6 +48,9 @@ def list_sessions(scenario, arguments):
     failure = scenario.get("list_failure")
     if failure:
         return fail(failure["stderr"], failure["code"])
+    if scenario.get("list_failures_left", 0) > 0:
+        consume_one_list_failure(scenario)
+        return fail("falha passageira do falso", 3)
     if not scenario.get("server", True) or not scenario["sessions"]:
         return fail("no server running on /tmp/fake", 1)
     for session in scenario["sessions"]:

@@ -124,3 +124,58 @@ def test_the_main_script_has_the_texts_of_the_blocks():
 
     assert "desatualizado" in main
     assert "Nenhum projeto cadastrado." in main
+
+
+def web_files(suffix):
+    return sorted(WEB_DIR.glob(f"*{suffix}"))
+
+
+def test_the_page_has_no_controls_to_send_anything():
+    html = read_web_file("index.html").lower()
+
+    for control in ["<button", "<input", "<form", "<textarea", "<select", "<a "]:
+        assert control not in html, control
+
+
+def test_nothing_in_the_page_points_to_an_outside_address():
+    for path in WEB_DIR.iterdir():
+        text = path.read_text()
+
+        assert "http://" not in text, path.name
+        assert "https://" not in text, path.name
+    css = read_web_file("screen.css")
+    assert "@import" not in css
+    assert not re.search(r"url\(\s*[\"']?(https?:)?//", css)
+
+
+def test_the_scripts_only_make_one_get_to_state():
+    scripts = {path.name: path.read_text() for path in web_files(".js")}
+
+    calls = [
+        (name, call) for name, text in scripts.items() for call in re.findall(r"fetch\(", text)
+    ]
+    assert len(calls) == 1
+    main = scripts["main.js"]
+    assert 'fetch("/state", { cache: "no-store", signal })' in main
+    assert "method:" not in main
+
+
+def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things():
+    forbidden = [
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "XMLHttpRequest",
+        "WebSocket",
+        "EventSource",
+        "sendBeacon",
+        "localStorage",
+        "sessionStorage",
+        "document.cookie",
+        "console.",
+    ]
+    for path in web_files(".js"):
+        text = path.read_text()
+        for word in forbidden:
+            assert word not in text, f"{word} em {path.name}"

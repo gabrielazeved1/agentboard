@@ -100,3 +100,19 @@ def test_a_failure_building_the_state_answers_500_and_does_not_affect_events(
 
     assert client.get("/state").status_code == 500
     assert post_event(client, "user_prompt_submit", cwd=str(api_dir)).status_code == 204
+
+
+def test_state_has_no_cors_so_another_origin_cannot_read_it(client):
+    response = client.get("/state", headers={"origin": "http://exemplo.com"})
+
+    assert response.status_code == 200
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_a_preflight_request_to_state_allows_no_origin(client):
+    response = client.options(
+        "/state",
+        headers={"origin": "http://exemplo.com", "access-control-request-method": "GET"},
+    )
+
+    assert "access-control-allow-origin" not in response.headers

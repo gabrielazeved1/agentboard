@@ -793,3 +793,13 @@ def test_the_terminal_page_has_embed_and_fullscreen_rules():
     assert full
     assert re.search(r"height:\s*100d?vh", full.group(1))
     assert "max-width" not in css
+
+
+def test_the_fullscreen_tab_lets_go_of_its_opener_on_load_and_on_every_fragment_change():
+    script = read_web_file("terminal.js")
+
+    assert script.count("window.opener = null") == 1
+    assert 'document.body.dataset.mode === "full"' in script
+    handler = script[script.index('window.addEventListener("hashchange"') :]
+    assert handler.split("});")[0].count("forgetOpener()") == 1
+    assert script.count("forgetOpener();") == 2

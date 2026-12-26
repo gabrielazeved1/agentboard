@@ -140,8 +140,17 @@ function openFullscreenTab() {
   }
 }
 
+// a aba de tela cheia não precisa da página que a abriu. o Firefox devolve a referência quando outro
+// clique reaproveita a aba pelo nome, então ela é solta de novo a cada troca de fragmento
+function forgetOpener() {
+  if (document.body.dataset.mode === "full") {
+    window.opener = null;
+  }
+}
+
 // trocar só o fragmento não recarrega a página: é assim que o quadro troca de sessão no iframe
 window.addEventListener("hashchange", () => {
+  forgetOpener();
   const change = applyHashChange({ current, hash: window.location.hash });
   takeTokenFromAddress();
   if (change.switchTo) {
@@ -156,10 +165,8 @@ const link = parseLink(window.location.hash);
 document.body.dataset.mode = link.embed ? "embed" : "full";
 if (link.embed) {
   container.addEventListener("click", openFullscreenTab);
-} else {
-  // a aba aberta pela página principal não precisa dela para nada
-  window.opener = null;
 }
+forgetOpener();
 takeTokenFromAddress();
 if (link.project !== null && link.session !== null) {
   start(link.project, link.session);

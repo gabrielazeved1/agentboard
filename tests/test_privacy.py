@@ -58,7 +58,7 @@ def test_the_state_and_the_page_never_show_the_marker_or_the_project_folder(
     tracker = Tracker(["api"], silence_seconds=300, clock=clock)
     app = create_app(config, tracker, write=lambda text: None)
     cwd = str(project_dir if registered else "/pasta/de/fora")
-    paths = ["/state", "/", "/screen.css", "/state.js", "/watcher.js", "/main.js"]
+    paths = ["/state", "/", "/screen.css", "/state.js", "/watcher.js", "/main.js", "/colors.js"]
     image_paths = [f"/img/{name}" for name in sorted(EXPECTED_IMAGES)]
     answers = []
 

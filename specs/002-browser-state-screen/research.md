@@ -182,10 +182,18 @@ teste ficaram fora do repositório.
    porque o estado recomeça vazio). Servidor travado e liberado (`kill -CONT`): a faixa sumiu sozinha.
 6. **Confirmado** (passo 7, em parte): o servidor escuta só em `127.0.0.1` (`lsof`), as respostas têm os
    cabeçalhos de segurança, `Host` de fora dá `400` e `POST /state` dá `405` (`curl`).
-7. **Não exercitado**: a lista vazia (`Nenhum projeto cadastrado.`) e duas abas ao mesmo tempo, só pelos
-   testes automáticos e pela leitura do código; a aba Rede do navegador; a tentativa de abrir de outra
+7. **Não exercitado**: duas abas ao mesmo tempo, só pela leitura do código; a aba Rede do navegador; a tentativa de abrir de outra
    máquina; o passo 8 (Claude Code de verdade). Ficam para o seu teste manual.
 
 Achado que mudou o plano: `node --test tests/js` não funciona no Node 25 (e desde o Node 21), porque a
 pasta é tratada como arquivo. O comando passou a ser `node --test "tests/js/*.test.js"`, já corrigido
 neste conjunto de documentos.
+
+Complemento de 2026-12-26 (tarefa T035, da convergência):
+
+8. **Confirmado**: a lista vazia. Com um servidor de teste (fora do repositório) que chama `create_app` com um
+   `Tracker` vazio, o `/state` devolveu `{"projects":[]}` e o Firefox mostrou `Nenhum projeto cadastrado.`, e
+   não uma tela em branco. Um teste do `/state` cobre a mesma resposta.
+9. **Achado**: esse caso não acontece pelo uso normal, porque a configuração da feature 001 recusa zero projetos
+   (`nenhum projeto cadastrado`). O passo 6.3 do quickstart mandava subir o servidor assim e esperava a página,
+   o que nunca funcionaria. O passo foi corrigido para conferir a recusa.

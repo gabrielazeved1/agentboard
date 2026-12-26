@@ -86,8 +86,11 @@ Com a página aberta e pelo menos um projeto `trabalhando`:
 1. Abra a página em duas abas. Esperado: as duas mostram o mesmo estado e as duas atualizam.
 2. Deixe uma aba em segundo plano, mude o estado de um projeto com `enviar` e volte para ela. Esperado: ela
    mostra o estado atual em até 2 s.
-3. Pare o servidor, tire todos os projetos do arquivo de configuração e suba de novo. Esperado: a página
-   mostra `Nenhum projeto cadastrado.`, e não uma tela em branco.
+3. Pare o servidor, tire todos os projetos do arquivo de configuração e suba de novo. Esperado: o servidor
+   recusa a configuração com `nenhum projeto cadastrado: adicione ao menos um [[project]]` e não abre a página
+   (regra da feature 001). A mensagem `Nenhum projeto cadastrado.` da página é uma defesa para o caso de o
+   `/state` devolver a lista vazia, e por isso é conferida por um teste do `/state` e por um servidor de teste
+   com o `Tracker` vazio (research.md, item 11), e não por este passo.
 4. Cadastre um projeto com nome longo (mais de 60 caracteres). Esperado: o nome quebra em linhas dentro do
    bloco, os outros blocos não se mexem e a tela rola se for preciso.
 

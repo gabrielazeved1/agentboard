@@ -215,3 +215,10 @@ Feita por mim, com capturas de tela olhadas ampliadas, antes da verificação ma
 
 O que continua dependendo de você (tarefa T043): julgar a arte, conferir em cinza com o filtro do sistema, sem
 internet, com 20 projetos, janela estreita, imagem faltando e com o Claude Code de verdade.
+
+## 14. Verificação manual com o usuário (T043)
+
+O usuário olhou a cidade no navegador, num servidor de demonstração com seis projetos nos quatro estados, e
+em 2026-12-26 informou que a verificação manual (quickstart, passos 4 a 9) está feita. Ele não detalhou o
+resultado de cada passo, então este registro diz só isso: a arte e o comportamento foram aprovados por ele.
+O que foi visto por mim, passo a passo, está no item 13.

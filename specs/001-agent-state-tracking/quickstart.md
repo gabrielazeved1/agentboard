@@ -43,7 +43,7 @@ troca o `cwd` e o `session_id` do exemplo e envia o evento (escreva o `PROJETO` 
 cadastrado):
 
 ```sh
-PROJETO=~/projects/portfolio/cidadolandia
+PROJETO=~/projects/meu-projeto
 enviar() {  # uso: enviar <evento> <session_id> [cwd]
   sed -e "s#/caminho/do/projeto#${3:-$PROJETO}#" -e "s#sessao-a#$2#" "tests/fixtures/events/$1.json" |
     curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8765/events \

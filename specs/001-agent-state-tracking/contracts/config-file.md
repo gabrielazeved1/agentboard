@@ -16,8 +16,8 @@ port = 8765              # opcional, padrão 8765
 silence_seconds = 300    # opcional, padrão 300 (5 minutos): sem eventos por esse tempo → sem sinal
 
 [[project]]
-name = "cidadolandia"
-path = "~/projects/portfolio/cidadolandia"
+name = "meu-projeto"
+path = "~/projects/meu-projeto"
 
 [[project]]
 name = "outro-projeto"

@@ -3,7 +3,9 @@ from conftest import load_event, post_event
 from fastapi.testclient import TestClient
 
 from cidadolandia.api import create_app
+from cidadolandia.config import Config
 from cidadolandia.snapshot import build_snapshot
+from cidadolandia.tracker import Tracker
 
 SECURITY_HEADERS = {
     "content-security-policy": "default-src 'self'",
@@ -131,3 +133,14 @@ def test_a_preflight_request_to_state_allows_no_origin(client):
     )
 
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_state_without_projects_answers_an_empty_list():
+    config = Config(projects=(), port=8765, silence_seconds=300)
+    app = create_app(config, Tracker([], silence_seconds=300), write=lambda text: None)
+    client = TestClient(app, base_url="http://127.0.0.1")
+
+    response = client.get("/state")
+
+    assert response.status_code == 200
+    assert response.json() == {"projects": []}

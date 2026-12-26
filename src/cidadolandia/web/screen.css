@@ -15,7 +15,32 @@ body {
 }
 
 h1 {
+  margin: 0 0 0.75rem;
+}
+
+/* a contagem por estado: a soma dos números é o total de pastas */
+#counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid #111827;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+}
+
+.count-number {
+  font-weight: 700;
 }
 
 /* faixa fixa no topo: precisa estar à vista sem rolar a página */
@@ -165,6 +190,11 @@ body[data-connection="lost"] .folder {
   border-style: dashed;
   border-color: #e5e7eb;
   outline: 2px dashed #6b7280;
+}
+
+body[data-connection="lost"] #counts {
+  outline: 2px dashed #6b7280;
+  outline-offset: 4px;
 }
 
 .stale-tag {

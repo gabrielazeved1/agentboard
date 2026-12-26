@@ -27,7 +27,36 @@
         <path fill-rule="evenodd" d="M4 1 H12 L15 4 V12 L12 15 H4 L1 12 V4 Z M5 3 H11 V9 H9 V11 H7 V7 H9 V5 H5 Z M7 12 H9 V14 H7 Z"/>
       </symbol>
     </svg>
-    <h1>Cidadolândia</h1>
+    <header>
+      <h1>Cidadolândia</h1>
+      <ul id="counts" aria-label="Projetos por estado" hidden>
+        <li class="count" data-state="working">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-working"/></svg>
+          <span class="count-label">trabalhando</span>
+          <span class="count-number">0</span>
+        </li>
+        <li class="count" data-state="waiting">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-waiting"/></svg>
+          <span class="count-label">esperando você</span>
+          <span class="count-number">0</span>
+        </li>
+        <li class="count" data-state="stopped">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-stopped"/></svg>
+          <span class="count-label">parado</span>
+          <span class="count-number">0</span>
+        </li>
+        <li class="count" data-state="no_signal">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-no_signal"/></svg>
+          <span class="count-label">sem sinal</span>
+          <span class="count-number">0</span>
+        </li>
+        <li class="count" data-state="unknown" hidden>
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-unknown"/></svg>
+          <span class="count-label">desconhecido</span>
+          <span class="count-number">0</span>
+        </li>
+      </ul>
+    </header>
     <p id="connection-banner" role="alert" hidden>Sem conexão com o servidor. Tentando reconectar…</p>
     <p id="status-message">Conectando ao servidor…</p>
     <ul id="folders"></ul>

@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 from svg_reader import rasterize_symbol, silhouette_difference
 
+from cidadolandia.display import LABELS
+
 WEB_DIR = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
 
 FOUR_STATE_COLORS = ["#1d4ed8", "#f59e0b", "#15803d", "#4b5563"]
@@ -73,6 +75,7 @@ def test_root_serves_the_page(client):
     assert 'rel="icon"' not in html
     assert '<ul id="folders"' in html
     assert '<template id="folder-template"' in html
+    assert re.search(r'<ul id="counts"[^>]*aria-label="Projetos por estado"[^>]*\bhidden\b', html)
     assert 'role="alert"' in html
     assert '<script type="module" src="main.js"></script>' in html
 
@@ -154,12 +157,30 @@ def test_with_a_lost_connection_the_folders_are_marked_stale():
     css = read_web_file("screen.css")
 
     assert re.search(r'(?m)^body\[data-connection="lost"\] \.folder\s*\{', css)
+    assert "dashed" in css_rule_for('body[data-connection="lost"] #counts')
     assert re.search(r'(?m)^body\[data-connection="lost"\] \.stale-tag\s*\{', css)
 
 
 def test_the_stale_tag_is_hidden_unless_the_connection_is_lost():
     assert "display: none" in css_rule_for(".stale-tag")
     assert "display: inline" in css_rule_for('body[data-connection="lost"] .stale-tag')
+
+
+def test_the_count_labels_match_the_ones_the_server_sends():
+    html = read_web_file("index.html")
+
+    items = re.findall(
+        r'<li class="count" data-state="([a-z_]+)"([^>]*)>'
+        r'.*?<span class="count-label">([^<]+)</span>',
+        html,
+        re.DOTALL,
+    )
+
+    expected = [(state.value, label) for state, label in LABELS.items()]
+    assert [(state, label) for state, _, label in items[:-1]] == expected
+    assert [(items[-1][0], items[-1][2])] == [("unknown", "desconhecido")]
+    assert all("hidden" not in attributes for _, attributes, _ in items[:-1])
+    assert "hidden" in items[-1][1]
 
 
 def test_the_main_script_has_the_texts_of_the_folders():
@@ -382,6 +403,8 @@ def test_the_main_script_builds_the_structure_of_the_contract():
         '"data-state"',
         '".folder-name"',
         '".badge-label"',
+        'getElementById("counts")',
+        '".count-number"',
         '"data-color"',
         "loadSavedColors",
         "saveColors",

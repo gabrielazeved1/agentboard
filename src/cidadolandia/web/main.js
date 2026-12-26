@@ -1,9 +1,10 @@
 import { loadSavedColors, saveColors } from "./colors.js";
-import { assignColors, nextConnection, planUpdate } from "./state.js";
+import { assignColors, countByState, nextConnection, planUpdate } from "./state.js";
 import { startWatcher } from "./watcher.js";
 
 const list = document.getElementById("folders");
 const template = document.getElementById("folder-template");
+const counts = document.getElementById("counts");
 const statusMessage = document.getElementById("status-message");
 const banner = document.getElementById("connection-banner");
 
@@ -22,6 +23,10 @@ const storage = openStorage();
 
 // nome do projeto -> índice da cor, o que está guardado e o que está na tela
 let colors = new Map();
+
+const countItems = new Map(
+  [...counts.querySelectorAll(".count")].map((item) => [item.getAttribute("data-state"), item]),
+);
 
 // nome do projeto -> o que está na tela para ele
 const folders = new Map();
@@ -57,6 +62,16 @@ function updateColors(names) {
   if (!sameColors(colors, stored)) {
     saveColors(storage, colors);
   }
+}
+
+// conta a partir das pastas mostradas, então os números sempre batem com elas
+function showCounts() {
+  const totals = countByState([...folders.values()]);
+  for (const [state, item] of countItems) {
+    item.querySelector(".count-number").textContent = String(totals[state]);
+  }
+  countItems.get("unknown").hidden = totals.unknown === 0;
+  counts.hidden = folders.size === 0;
 }
 
 function showState(folder, project) {
@@ -104,6 +119,7 @@ function render(projects) {
     updateColors(plan.order);
   }
   arrange(plan.order);
+  showCounts();
 }
 
 function showStatusMessage() {

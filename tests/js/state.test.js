@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   assignColors,
   colorHash,
+  countByState,
   nextConnection,
   parseSnapshot,
   planUpdate,
@@ -338,4 +339,39 @@ test("planUpdate keeps the no_signal state as it is and does not turn it into un
   const plan = planUpdate([], [silent]);
 
   assert.deepEqual(plan.create, [silent]);
+});
+
+const ZERO_COUNTS = { working: 0, waiting: 0, stopped: 0, no_signal: 0, unknown: 0 };
+
+test("countByState returns zero for every state when there are no projects", () => {
+  assert.deepEqual(countByState([]), ZERO_COUNTS);
+});
+
+test("countByState counts each project in exactly one state and the counts add up to the total", () => {
+  const projects = [
+    api,
+    { name: "b", state: "working", label: "trabalhando" },
+    { name: "c", state: "waiting", label: "esperando você" },
+    site,
+    { name: "d", state: "no_signal", label: "sem sinal" },
+  ];
+
+  const counts = countByState(projects);
+
+  assert.deepEqual(counts, { working: 2, waiting: 1, stopped: 1, no_signal: 1, unknown: 0 });
+  assert.equal(Object.values(counts).reduce((total, number) => total + number, 0), projects.length);
+});
+
+test("countByState puts a state it does not know in unknown", () => {
+  const strange = { name: "x", state: "explodindo", label: "qualquer coisa" };
+
+  const counts = countByState([strange, { name: "y", state: "unknown", label: "desconhecido" }, api]);
+
+  assert.deepEqual(counts, { ...ZERO_COUNTS, working: 1, unknown: 2 });
+});
+
+test("countByState counts a state called like an object property as unknown", () => {
+  const counts = countByState([{ name: "x", state: "constructor", label: "?" }]);
+
+  assert.deepEqual(counts, { ...ZERO_COUNTS, unknown: 1 });
 });

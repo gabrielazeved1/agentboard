@@ -51,6 +51,15 @@ export function planUpdate(shown, received) {
   return { create, update, remove, order: [...wanted.keys()] };
 }
 
+// um número por estado, e o que a tela não conhece conta como desconhecido: a soma é sempre o total
+export function countByState(projects) {
+  const counts = { working: 0, waiting: 0, stopped: 0, no_signal: 0, unknown: 0 };
+  for (const project of projects) {
+    counts[KNOWN_STATES.includes(project.state) ? project.state : "unknown"] += 1;
+  }
+  return counts;
+}
+
 export const PALETTE_SIZE = 12;
 
 // fnv-1a de 32 bits: é igual em qualquer navegador, então a cor que um nome indica nunca muda

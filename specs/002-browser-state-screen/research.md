@@ -155,3 +155,37 @@ O Node 22.7 ou mais novo passa a ser pré-requisito para rodar os testes da tela
    ícone servido pelo próprio servidor.
 2. A aba em segundo plano e depois à vista mostra o estado atual em até 2 s (spec, história 2, cenário 4).
 3. O `AbortSignal` realmente cancela a consulta que passou de 2 s, sem acumular consultas penduradas.
+
+Resultados da verificação, feita em 2026-12-26 com o Firefox em modo headless (perfil temporário) e
+capturas de tela, num servidor de teste com `silence_seconds = 10` e três projetos (um com nome de 80
+caracteres). Para a captura sair depois da primeira consulta, a página ficou dentro de um `iframe` de
+uma página de apoio que segurava o `load` por alguns segundos. A página de apoio e os arquivos de
+teste ficaram fora do repositório.
+
+1. **Não exercitado**: o ícone `data:,` com a política `default-src 'self'`. Em modo headless não há
+   como ver se o navegador bloqueou o ícone. A página abriu e funcionou normalmente, e como o ícone
+   não aparece em captura, o efeito de um bloqueio seria só uma mensagem no console. Fica aberto.
+2. **Não exercitado**: a aba em segundo plano e depois à vista (`visibilitychange`). Em headless não há
+   aba em segundo plano. O `pollNow()` está coberto só pelo teste do `watcher`.
+3. **Confirmado** (parte do item 3): com o servidor travado por `kill -STOP`, a página mostrou o aviso e
+   os blocos desatualizados, à vista na captura feita cerca de 5 s depois do travamento (não medi o
+   instante exato do aviso, então o SC-004 não está medido), sem a página ficar pendurada. O cancelamento da consulta pelo
+   `AbortSignal` está coberto pelos testes de `watcher.js` (o `signal` fica `aborted`). Não medi no
+   navegador quantas conexões ficaram penduradas.
+4. **Confirmado** (quickstart, passos 4 a 6): um bloco por projeto, na ordem do arquivo; `trabalhando`
+   (azul), `esperando você` (âmbar), `parado` (verde) e `sem sinal` (cinza escuro) com o texto do estado
+   em todos; o bloco de um projeto mudou de `parado` para `esperando você` sem recarregar a página; o
+   nome de 80 caracteres quebrou em linhas dentro do bloco sem mexer nos outros.
+5. **Confirmado** (passo 5): servidor parado, a faixa vermelha `Sem conexão com o servidor. Tentando
+   reconectar…` apareceu e os blocos ficaram listrados, com borda tracejada e a palavra `desatualizado`.
+   Servidor parado e religado, a faixa sumiu sozinha e os blocos mostraram o estado novo (todos `parado`,
+   porque o estado recomeça vazio). Servidor travado e liberado (`kill -CONT`): a faixa sumiu sozinha.
+6. **Confirmado** (passo 7, em parte): o servidor escuta só em `127.0.0.1` (`lsof`), as respostas têm os
+   cabeçalhos de segurança, `Host` de fora dá `400` e `POST /state` dá `405` (`curl`).
+7. **Não exercitado**: a lista vazia (`Nenhum projeto cadastrado.`) e duas abas ao mesmo tempo, só pelos
+   testes automáticos e pela leitura do código; a aba Rede do navegador; a tentativa de abrir de outra
+   máquina; o passo 8 (Claude Code de verdade). Ficam para o seu teste manual.
+
+Achado que mudou o plano: `node --test tests/js` não funciona no Node 25 (e desde o Node 21), porque a
+pasta é tratada como arquivo. O comando passou a ser `node --test "tests/js/*.test.js"`, já corrigido
+neste conjunto de documentos.

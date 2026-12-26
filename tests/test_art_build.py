@@ -209,3 +209,12 @@ def test_main_reports_a_bad_grid_and_exits_with_2(art_dir, tmp_path, capsys):
 
     assert code == 2
     assert "one.txt:1" in capsys.readouterr().out
+
+
+def test_every_grid_has_its_png_and_the_png_is_the_one_the_grid_builds():
+    web_img = ART_DIR.parent / "src" / "cidadolandia" / "web" / "img"
+
+    for name, data in build.render_all(ART_DIR).items():
+        target = web_img / name
+        assert target.exists(), f"falta o PNG de {name}"
+        assert target.read_bytes() == data, f"{name} difere do gerado pela grade"

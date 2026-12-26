@@ -76,6 +76,12 @@ h1 {
   background: var(--folder);
 }
 
+/* o anel de foco fica fora da pasta, afastado, para não se confundir com a borda grossa de quem espera */
+.folder:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 4px;
+}
+
 /* as 12 cores dos projetos: a ordem é a do índice que a tela guarda, então mudar uma muda a cor de quem a usa */
 .folder[data-color="0"] {
   --folder: #b91c1c;
@@ -195,6 +201,10 @@ body[data-connection="lost"] .folder {
 body[data-connection="lost"] #counts {
   outline: 2px dashed #6b7280;
   outline-offset: 4px;
+}
+
+body[data-connection="lost"] .folder:focus-visible {
+  outline: 3px solid #2563eb;
 }
 
 .stale-tag {

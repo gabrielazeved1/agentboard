@@ -392,6 +392,88 @@ def test_the_waiting_folder_is_highlighted_without_using_color_alone_or_motion()
         assert word not in folder + badge
 
 
+def test_every_folder_can_be_reached_by_the_keyboard():
+    html = read_web_file("index.html")
+
+    assert re.search(r'<li class="folder" tabindex="0">', html)
+    for path in web_text_files():
+        assert not re.search(r'tabindex="[1-9]', path.read_text()), path.name
+
+
+def test_the_folder_has_a_visible_focus_ring_apart_from_the_waiting_border():
+    ring = css_rule_for(".folder:focus-visible")
+
+    assert declared(ring, "outline") == "3px solid #2563eb"
+    assert declared(ring, "outline-offset") == "4px"
+    assert "border" not in ring.replace("outline", "")
+
+
+def test_the_focus_ring_still_shows_with_a_lost_connection():
+    # a regra de desatualizado também usa outline e é mais específica: sem esta, o foco sumiria
+    ring = css_rule_for('body[data-connection="lost"] .folder:focus-visible')
+
+    assert declared(ring, "outline") == "3px solid #2563eb"
+
+
+def test_the_main_script_never_recreates_a_folder_that_only_changed_state():
+    main = read_web_file("main.js")
+
+    assert main.count("createFolder(") == 2
+    assert re.search(
+        r"for \(const project of plan\.create\) \{\s*const folder = createFolder\(", main
+    )
+    assert re.search(r"for \(const project of plan\.update\) \{\s*showState\(", main)
+
+
+def test_the_folder_is_readable_by_a_screen_reader():
+    html = read_web_file("index.html")
+    template = html[html.index("<template") : html.index("</template>")]
+
+    assert template.count('aria-hidden="true"') == 1
+    assert '<svg class="icon" aria-hidden="true" focusable="false">' in template
+    assert template.index("folder-name") < template.index("badge-label")
+    assert 'role="alert"' in html
+
+
+# conta com a folha de duas linhas de nome, que é mais alta que a medida mínima dela
+ASSUMED_FOLDER_HEIGHT_REM = 8
+HEADER_AND_COUNTS_REM = 8
+
+
+def test_the_folders_fit_twelve_in_a_1280_by_720_window():
+    grid = css_rule_for("#folders")
+    column = float(
+        re.search(r"minmax\(([\d.]+)rem", declared(grid, "grid-template-columns")).group(1)
+    )
+    row_gap, column_gap = (float(v.removesuffix("rem")) for v in declared(grid, "gap").split())
+    padding = float(declared(css_rule_for("body"), "padding").removesuffix("rem"))
+    top = float(declared(grid, "padding").split()[0].removesuffix("rem"))
+
+    width = 1280 / 16 - 2 * padding
+    columns = int((width + column_gap) // (column + column_gap))
+    rows = -(-12 // columns)
+    height = (
+        2 * padding
+        + HEADER_AND_COUNTS_REM
+        + top
+        + rows * ASSUMED_FOLDER_HEIGHT_REM
+        + (rows - 1) * row_gap
+    )
+
+    assert columns >= 4, columns
+    assert height <= 720 / 16, (columns, rows, height)
+    assert float(declared(css_rule_for(".sheet"), "min-height").removesuffix("rem")) >= 4
+
+
+def test_the_folders_reorganize_in_a_narrow_window():
+    columns = declared(css_rule_for("#folders"), "grid-template-columns")
+    column = float(re.search(r"minmax\(([\d.]+)rem", columns).group(1))
+    padding = float(declared(css_rule_for("body"), "padding").removesuffix("rem"))
+
+    assert "auto-fill" in columns
+    assert (column + 2 * padding) * 16 <= 320
+
+
 def test_the_main_script_builds_the_structure_of_the_contract():
     main = read_web_file("main.js")
 

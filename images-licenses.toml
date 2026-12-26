@@ -1,1 +1,22 @@
 # um bloco por arquivo de src/cidadolandia/web/img
+
+[[image]]
+file = "stopped.png"
+author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
+source = "desenho original feito para este projeto, grade em art/stopped.txt"
+license = "CC0-1.0"
+notes = "feito com apoio de ia"
+
+[[image]]
+file = "ground.png"
+author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
+source = "desenho original feito para este projeto, grade em art/ground.txt"
+license = "CC0-1.0"
+notes = "feito com apoio de ia"
+
+[[image]]
+file = "skyline.png"
+author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
+source = "desenho original feito para este projeto, grade em art/skyline.txt"
+license = "CC0-1.0"
+notes = "feito com apoio de ia"

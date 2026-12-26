@@ -11,6 +11,10 @@ def find_project(cwd, projects):
     repository = main_repository_of_worktree(folder)
     if repository is not None:
         places.append(repository)
+    return deepest_containing(places, projects)
+
+
+def deepest_containing(places, projects):
     containing = [
         project
         for project in projects

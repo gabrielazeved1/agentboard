@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from cidadolandia.config import Project
-from cidadolandia.projects import find_project
+from cidadolandia.projects import deepest_containing, find_project
 
 
 @pytest.fixture
@@ -129,3 +129,34 @@ def test_worktree_is_recognized_without_running_any_command(repository, tmp_path
     worktree = make_worktree(tmp_path / "fora", repository)
 
     assert find_project(str(worktree), [repository]) == repository
+
+
+def test_deepest_containing_finds_the_project_of_the_folder_itself(api):
+    assert deepest_containing([api.path], [api]) == api
+
+
+def test_deepest_containing_finds_the_project_of_a_subfolder(api):
+    assert deepest_containing([api.path / "src" / "pacote"], [api]) == api
+
+
+def test_deepest_containing_prefers_the_nested_project_in_any_list_order(make_project_dir):
+    mono = Project("mono", make_project_dir("mono").resolve())
+    pacote = Project("pacote", (mono.path / "pacote").resolve())
+    pacote.path.mkdir()
+
+    assert deepest_containing([pacote.path / "src"], [mono, pacote]) == pacote
+    assert deepest_containing([pacote.path / "src"], [pacote, mono]) == pacote
+
+
+def test_deepest_containing_ignores_a_folder_outside_every_project(api, make_project_dir):
+    assert deepest_containing([make_project_dir("outra").resolve()], [api]) is None
+
+
+def test_deepest_containing_does_not_match_a_folder_that_only_shares_the_name_start(
+    api, make_project_dir
+):
+    assert deepest_containing([make_project_dir("api2").resolve()], [api]) is None
+
+
+def test_deepest_containing_with_no_places_finds_nothing(api):
+    assert deepest_containing([], [api]) is None

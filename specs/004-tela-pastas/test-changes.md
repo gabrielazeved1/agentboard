@@ -86,7 +86,7 @@ Os limites ficam fixos antes de desenhar os ícones: se um par não passar, muda
 | Teste | O que prova |
 | --- | --- |
 | `test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things` (muda) | mantém **toda** a lista proibida (`POST`, `PUT`, `DELETE`, `PATCH`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `sessionStorage`, `document.cookie`, `console.`) e só tira `localStorage` dela. Acrescenta `indexedDB`, `caches.` e `navigator.storage`, que antes ninguém testava |
-| `test_local_storage_is_only_used_by_the_color_scripts` | `localStorage` só aparece em `colors.js` e `main.js`, nunca em `state.js` nem `watcher.js` |
+| `test_local_storage_is_only_used_by_the_color_scripts` | `localStorage` só aparece no `main.js`, uma vez (o `colors.js` recebe o armazenamento por parâmetro), nunca em `state.js`, `watcher.js` nem `colors.js` |
 | `test_the_color_map_uses_one_key_and_only_get_item_and_set_item` | em `colors.js`, a chave é `"cidadolandia.cores"` e é a única, só `getItem` e `setItem`, nunca `removeItem`, `clear` nem `key(`, e cada acesso está dentro de `try` |
 
 Com isso a verificação sobre armazenamento fica **mais forte** que a antiga para tudo o que não é o mapa de cores

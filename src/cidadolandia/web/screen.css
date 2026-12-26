@@ -51,6 +51,55 @@ h1 {
   background: var(--folder);
 }
 
+/* as 12 cores dos projetos: a ordem é a do índice que a tela guarda, então mudar uma muda a cor de quem a usa */
+.folder[data-color="0"] {
+  --folder: #b91c1c;
+}
+
+.folder[data-color="1"] {
+  --folder: #c2410c;
+}
+
+.folder[data-color="2"] {
+  --folder: #a16207;
+}
+
+.folder[data-color="3"] {
+  --folder: #4d7c0f;
+}
+
+.folder[data-color="4"] {
+  --folder: #15803d;
+}
+
+.folder[data-color="5"] {
+  --folder: #0f766e;
+}
+
+.folder[data-color="6"] {
+  --folder: #0e7490;
+}
+
+.folder[data-color="7"] {
+  --folder: #1d4ed8;
+}
+
+.folder[data-color="8"] {
+  --folder: #4338ca;
+}
+
+.folder[data-color="9"] {
+  --folder: #7e22ce;
+}
+
+.folder[data-color="10"] {
+  --folder: #a21caf;
+}
+
+.folder[data-color="11"] {
+  --folder: #be185d;
+}
+
 .folder::before {
   content: "";
   position: absolute;

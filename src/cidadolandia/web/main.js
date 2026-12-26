@@ -1,4 +1,5 @@
-import { nextConnection, planUpdate } from "./state.js";
+import { loadSavedColors, saveColors } from "./colors.js";
+import { assignColors, nextConnection, planUpdate } from "./state.js";
 import { startWatcher } from "./watcher.js";
 
 const list = document.getElementById("folders");
@@ -7,6 +8,20 @@ const statusMessage = document.getElementById("status-message");
 const banner = document.getElementById("connection-banner");
 
 let connection = "connecting";
+
+// o navegador pode bloquear o armazenamento até para quem só o consulta: sem ele a cor sai só do nome
+function openStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const storage = openStorage();
+
+// nome do projeto -> índice da cor, o que está guardado e o que está na tela
+let colors = new Map();
 
 // nome do projeto -> o que está na tela para ele
 const folders = new Map();
@@ -22,6 +37,26 @@ function createFolder(project) {
     icon: element.querySelector("use"),
     name: project.name,
   };
+}
+
+function sameColors(first, second) {
+  return first.size === second.size && [...first].every(([name, slot]) => second.get(name) === slot);
+}
+
+// roda quando o conjunto de nomes muda. lê o mapa de novo para pegar o que outra aba tenha gravado
+function updateColors(names) {
+  const stored = loadSavedColors(storage);
+  colors = assignColors(names, new Map([...colors, ...stored]));
+  for (const [name, slot] of colors) {
+    const folder = folders.get(name);
+    if (folder.color !== slot) {
+      folder.color = slot;
+      folder.element.setAttribute("data-color", String(slot));
+    }
+  }
+  if (!sameColors(colors, stored)) {
+    saveColors(storage, colors);
+  }
 }
 
 function showState(folder, project) {
@@ -64,6 +99,9 @@ function render(projects) {
   }
   for (const project of plan.update) {
     showState(folders.get(project.name), project);
+  }
+  if (plan.create.length > 0 || plan.remove.length > 0) {
+    updateColors(plan.order);
   }
   arrange(plan.order);
 }

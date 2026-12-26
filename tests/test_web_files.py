@@ -14,7 +14,11 @@ MIN_DIFFERENT_SHARE = 0.20
 MIN_FILLED_SHARE = 0.25
 MIN_TEXT_CONTRAST = 7
 
-SCRIPTS = ["state.js", "watcher.js", "main.js"]
+PALETTE_SIZE = 12
+MIN_PALETTE_CONTRAST = 3
+MIN_COLOR_DISTANCE = 12
+
+SCRIPTS = ["state.js", "watcher.js", "main.js", "colors.js"]
 
 
 def read_web_file(name):
@@ -207,15 +211,40 @@ def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things(
         "WebSocket",
         "EventSource",
         "sendBeacon",
-        "localStorage",
         "sessionStorage",
         "document.cookie",
+        "indexedDB",
+        "caches.",
+        "navigator.storage",
         "console.",
     ]
     for path in web_files(".js"):
         text = path.read_text()
         for word in forbidden:
             assert word not in text, f"{word} em {path.name}"
+
+
+def test_local_storage_is_only_used_by_the_color_scripts():
+    # o colors.js recebe o armazenamento por parâmetro, então só o main.js o abre
+    users = [path.name for path in web_files(".js") if "localStorage" in path.read_text()]
+
+    assert users == ["main.js"]
+    assert read_web_file("main.js").count("localStorage") == 1
+    assert "storage" in read_web_file("colors.js")
+
+
+def test_the_color_map_uses_one_key_and_only_get_item_and_set_item():
+    colors = read_web_file("colors.js")
+
+    assert re.findall(r'"cidadolandia\.[a-z]+"', colors) == ['"cidadolandia.cores"']
+    for word in ["removeItem", "clear(", ".key(", "length"]:
+        assert word not in colors, word
+    lines = colors.splitlines()
+    accesses = [i for i, line in enumerate(lines) if re.search(r"\.(getItem|setItem)\(", line)]
+    assert len(accesses) == 2
+    for index in accesses:
+        before = "\n".join(lines[:index])
+        assert before.rfind("try {") > before.rfind("catch"), f"acesso fora de try: {lines[index]}"
 
 
 def test_favicon_answers_204_without_content_so_there_is_no_404(client):
@@ -268,6 +297,54 @@ def test_the_sheet_and_the_badge_are_legible_and_wrap_long_names():
     assert contrast_ratio(declared(badge, "color"), paper) >= MIN_TEXT_CONTRAST
 
 
+def hex_to_lab(color):
+    def linear(value):
+        value /= 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = (linear(int(color[i : i + 2], 16)) for i in (1, 3, 5))
+    x = (0.4124 * red + 0.3576 * green + 0.1805 * blue) / 0.95047
+    y = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    z = (0.0193 * red + 0.1192 * green + 0.9505 * blue) / 1.08883
+
+    def curve(t):
+        return t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
+
+    return (116 * curve(y) - 16, 500 * (curve(x) - curve(y)), 200 * (curve(y) - curve(z)))
+
+
+def palette():
+    return [
+        declared(css_rule_for(f'.folder[data-color="{index}"]'), "--folder")
+        for index in range(PALETTE_SIZE)
+    ]
+
+
+def test_the_palette_has_12_colors_that_stand_out_from_the_page_and_from_each_other():
+    colors = palette()
+    page = declared(css_rule_for("body"), "background")
+
+    assert len(set(colors)) == PALETTE_SIZE
+    assert not re.search(r'\.folder\[data-color="12"\]', read_web_file("screen.css"))
+    for color in colors:
+        assert contrast_ratio(color, page) >= MIN_PALETTE_CONTRAST, color
+    for first, second in combinations(colors, 2):
+        distance = (
+            sum((a - b) ** 2 for a, b in zip(hex_to_lab(first), hex_to_lab(second), strict=True))
+            ** 0.5
+        )
+        assert distance >= MIN_COLOR_DISTANCE, (first, second, distance)
+
+
+def test_the_folder_color_never_depends_on_the_state():
+    css = read_web_file("screen.css")
+
+    for selector, body in re.findall(r"(?m)^([^{}\n]*\[data-state=[^{}]*)\{([^}]*)\}", css):
+        assert "--folder" not in body, selector
+        if selector.strip().endswith("]"):
+            assert "background" not in body, selector
+
+
 def test_the_main_script_builds_the_structure_of_the_contract():
     main = read_web_file("main.js")
 
@@ -279,6 +356,9 @@ def test_the_main_script_builds_the_structure_of_the_contract():
         '"data-state"',
         '".folder-name"',
         '".badge-label"',
+        '"data-color"',
+        "loadSavedColors",
+        "saveColors",
     ]:
         assert piece in main, piece
 

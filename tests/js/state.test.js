@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { nextConnection, parseSnapshot, planUpdate } from "../../src/cidadolandia/web/state.js";
+import {
+  assignColors,
+  colorHash,
+  nextConnection,
+  parseSnapshot,
+  planUpdate,
+} from "../../src/cidadolandia/web/state.js";
 
 const api = { name: "api", state: "working", label: "trabalhando" };
 const site = { name: "site", state: "stopped", label: "parado" };
@@ -148,4 +154,180 @@ test("nextConnection throws for a connection it does not know", () => {
 
 test("nextConnection throws for an outcome it does not know", () => {
   assert.throws(() => nextConnection("connected", "talvez"));
+});
+
+// valores calculados fora do código (fnv-1a de 32 bits sobre os caracteres), para o teste não ser circular
+const HASHES = [
+  ["api", 946514567],
+  ["site", 932310606],
+  ["docs", 686503122],
+  ["cidadolandia", 704638192],
+  ["açaí", 2400564487],
+  ["", 2166136261],
+  ["__proto__", 2238802877],
+];
+
+// nomes cujo hash cai todo na mesma cor preferida (3)
+const SAME_PREFERRED = [
+  "proj7", "proj14", "proj18", "proj25", "proj47", "proj50", "proj69",
+  "proj76", "proj90", "proj106", "proj111", "proj120", "proj151", "proj173",
+];
+
+function slotsOf(colors) {
+  return [...colors.values()];
+}
+
+for (const [name, expected] of HASHES) {
+  test(`colorHash of ${JSON.stringify(name)} is ${expected}`, () => {
+    assert.equal(colorHash(name), expected);
+  });
+}
+
+test("assignColors gives a color from 0 to 11 to every name", () => {
+  const names = ["api", "site", "docs", "cidadolandia", "açaí", "__proto__", ""];
+
+  const colors = assignColors(names, new Map());
+
+  assert.deepEqual([...colors.keys()].sort(), [...names].sort());
+  for (const slot of colors.values()) {
+    assert.ok(Number.isInteger(slot) && slot >= 0 && slot <= 11, slot);
+  }
+});
+
+test("assignColors gives a new project the color its hash points to when it is free", () => {
+  const colors = assignColors(["api", "cidadolandia"], new Map());
+
+  assert.equal(colors.get("api"), 11);
+  assert.equal(colors.get("cidadolandia"), 4);
+});
+
+test("assignColors gives a new project the first free color after the one its hash points to", () => {
+  // docs e site preferem a cor 6, e docs tem o menor hash, então fica com ela
+  const colors = assignColors(["site", "docs"], new Map());
+
+  assert.equal(colors.get("docs"), 6);
+  assert.equal(colors.get("site"), 7);
+});
+
+test("assignColors skips a color a saved project already uses", () => {
+  const colors = assignColors(["outro", "docs"], new Map([["outro", 6]]));
+
+  assert.equal(colors.get("outro"), 6);
+  assert.equal(colors.get("docs"), 7);
+});
+
+test("assignColors wraps around to color 0 after color 11", () => {
+  const colors = assignColors(["outro", "api"], new Map([["outro", 11]]));
+
+  assert.equal(colors.get("outro"), 11);
+  assert.equal(colors.get("api"), 0);
+});
+
+test("assignColors keeps the color a project already has when another one enters", () => {
+  const saved = new Map([["api", 3], ["site", 4]]);
+
+  const colors = assignColors(["api", "site", "docs"], saved);
+
+  assert.equal(colors.get("api"), 3);
+  assert.equal(colors.get("site"), 4);
+  assert.equal(colors.get("docs"), 6);
+});
+
+test("assignColors keeps the color a project already has when another one leaves", () => {
+  const saved = new Map([["api", 3], ["site", 4], ["docs", 6]]);
+
+  const colors = assignColors(["site", "docs"], saved);
+
+  assert.deepEqual([...colors], [["site", 4], ["docs", 6]]);
+});
+
+test("assignColors drops the names that left the list and frees their color", () => {
+  const colors = assignColors(["docs"], new Map([["api", 6], ["docs", 2]]));
+
+  assert.deepEqual([...colors.keys()], ["docs"]);
+  assert.equal(colors.get("docs"), 2);
+  assert.equal(assignColors(["docs", "site"], colors).get("site"), 6);
+});
+
+test("assignColors with no saved map gives the same colors in any order of names", () => {
+  const names = ["api", "site", "docs", "cidadolandia", "açaí"];
+  const expected = new Map([...assignColors(names, new Map())].sort());
+
+  for (const order of [[...names].reverse(), [names[2], names[0], names[4], names[1], names[3]]]) {
+    const colors = assignColors(order, new Map());
+
+    assert.deepEqual(new Map([...colors].sort()), expected);
+  }
+});
+
+test("assignColors gives distinct colors to 12 names that all point to the same color", () => {
+  const colors = assignColors(SAME_PREFERRED.slice(0, 12), new Map());
+
+  assert.equal(new Set(slotsOf(colors)).size, 12);
+});
+
+test("assignColors gives distinct colors to every size of list from 1 to 12", () => {
+  for (let size = 1; size <= 12; size += 1) {
+    const colors = assignColors(SAME_PREFERRED.slice(0, size), new Map());
+
+    assert.equal(new Set(slotsOf(colors)).size, size);
+  }
+});
+
+test("assignColors lets a color repeat from the 13th project and keeps who already had one", () => {
+  const twelve = assignColors(SAME_PREFERRED.slice(0, 12), new Map());
+
+  const thirteen = assignColors(SAME_PREFERRED.slice(0, 13), twelve);
+
+  for (const [name, slot] of twelve) {
+    assert.equal(thirteen.get(name), slot);
+  }
+  assert.equal(thirteen.get(SAME_PREFERRED[12]), 3);
+  assert.equal(thirteen.size, 13);
+});
+
+test("assignColors does not touch the colors of a long list while it is above 12", () => {
+  const saved = new Map(SAME_PREFERRED.slice(0, 13).map((name) => [name, 5]));
+
+  const colors = assignColors(SAME_PREFERRED.slice(0, 13), saved);
+
+  assert.deepEqual(slotsOf(colors), new Array(13).fill(5));
+});
+
+test("assignColors undoes a repeated color when the list is 12 or fewer, keeping the lowest hash", () => {
+  // site tem o menor hash entre as duas, então fica com a 5, e api volta para a cor que o hash dela indica
+  const colors = assignColors(["api", "site"], new Map([["api", 5], ["site", 5]]));
+
+  assert.equal(colors.get("site"), 5);
+  assert.equal(colors.get("api"), 11);
+});
+
+test("assignColors ignores a saved entry that is not a whole number from 0 to 11", () => {
+  const saved = new Map([["api", 12], ["site", -1], ["docs", 2.5], ["cidadolandia", "4"]]);
+
+  const colors = assignColors(["api", "site", "docs", "cidadolandia"], saved);
+
+  // docs tem o menor hash entre os que preferem a cor 6, e site fica com a seguinte
+  assert.equal(colors.get("api"), 11);
+  assert.equal(colors.get("docs"), 6);
+  assert.equal(colors.get("site"), 7);
+  assert.equal(colors.get("cidadolandia"), 4);
+});
+
+test("assignColors works with names like __proto__, empty and with accents", () => {
+  const colors = assignColors(["__proto__", "", "açaí", "constructor"], new Map());
+
+  assert.equal(colors.get("__proto__"), 5);
+  assert.equal(colors.get(""), 1);
+  assert.equal(colors.get("açaí"), 7);
+  assert.equal(colors.get("constructor"), 3);
+  assert.equal(colors.size, 4);
+});
+
+test("assignColors does not change the saved map it receives", () => {
+  const saved = new Map([["api", 3]]);
+
+  assignColors(["api", "site"], saved);
+
+  assert.deepEqual([...saved], [["api", 3]]);
 });

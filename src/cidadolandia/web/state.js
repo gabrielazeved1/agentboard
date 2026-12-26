@@ -1,0 +1,68 @@
+const KNOWN_STATES = ["working", "waiting", "stopped", "no_signal"];
+const UNKNOWN = { state: "unknown", label: "desconhecido" };
+
+function parseProject(item) {
+  if (item === null || typeof item !== "object") {
+    throw new Error("item do estado fora do formato");
+  }
+  for (const field of ["name", "state", "label"]) {
+    if (typeof item[field] !== "string") {
+      throw new Error(`campo ${field} do estado fora do formato`);
+    }
+  }
+  return { name: item.name, state: item.state, label: item.label };
+}
+
+export function parseSnapshot(body) {
+  if (body === null || typeof body !== "object" || !Array.isArray(body.projects)) {
+    throw new Error("corpo do estado fora do formato");
+  }
+  return body.projects.map(parseProject);
+}
+
+// um estado que a tela não conhece não derruba nada: vira um bloco neutro
+function toBlock(project) {
+  if (KNOWN_STATES.includes(project.state)) {
+    return project;
+  }
+  return { name: project.name, ...UNKNOWN };
+}
+
+export function planUpdate(shown, received) {
+  const wanted = new Map();
+  for (const project of received) {
+    if (!wanted.has(project.name)) {
+      wanted.set(project.name, toBlock(project));
+    }
+  }
+  const shownByName = new Map(shown.map((block) => [block.name, block]));
+
+  const create = [];
+  const update = [];
+  for (const block of wanted.values()) {
+    const current = shownByName.get(block.name);
+    if (current === undefined) {
+      create.push(block);
+    } else if (current.state !== block.state || current.label !== block.label) {
+      update.push(block);
+    }
+  }
+  const remove = shown.map((block) => block.name).filter((name) => !wanted.has(name));
+  return { create, update, remove, order: [...wanted.keys()] };
+}
+
+// connecting: antes da primeira resposta. connected: a última consulta funcionou. lost: falhou
+const CONNECTIONS = ["connecting", "connected", "lost"];
+
+export function nextConnection(current, outcome) {
+  if (!CONNECTIONS.includes(current)) {
+    throw new Error(`conexão desconhecida: ${current}`);
+  }
+  if (outcome === "ok") {
+    return "connected";
+  }
+  if (outcome === "failed") {
+    return "lost";
+  }
+  throw new Error(`resultado desconhecido: ${outcome}`);
+}

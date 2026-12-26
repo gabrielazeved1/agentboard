@@ -45,3 +45,33 @@ def test_nothing_from_the_events_is_stored_logged_printed_or_answered(
     for text in everything_seen:
         assert MARCADOR not in text
     assert "/caminho/do/transcript.jsonl" not in stored
+
+
+@pytest.mark.parametrize("registered", [True, False], ids=["pasta cadastrada", "pasta de fora"])
+def test_the_state_and_the_page_never_show_the_marker_or_the_project_folder(
+    registered, make_project_dir, clock, caplog, capsys
+):
+    project_dir = make_project_dir("api").resolve()
+    config = Config(projects=(Project("api", project_dir),), port=8765, silence_seconds=300)
+    tracker = Tracker(["api"], silence_seconds=300, clock=clock)
+    app = create_app(config, tracker, write=lambda text: None)
+    cwd = str(project_dir if registered else "/pasta/de/fora")
+    paths = ["/state", "/", "/screen.css", "/state.js", "/watcher.js", "/main.js"]
+    answers = []
+
+    with caplog.at_level(logging.DEBUG), TestClient(app, base_url="http://127.0.0.1") as client:
+        for name in EVENT_NAMES:
+            client.post("/events", json=load_event(name, cwd=cwd))
+        for path in paths:
+            response = client.get(path)
+            answers.append(response.text)
+            answers.append(str(response.headers))
+        state = client.get("/state").json()
+
+    for text in [*answers, caplog.text, *capsys.readouterr()]:
+        assert MARCADOR not in text
+        assert str(project_dir) not in text
+        assert "/caminho/do/transcript.jsonl" not in text
+    assert set(state) == {"projects"}
+    for project in state["projects"]:
+        assert set(project) == {"name", "state", "label"}

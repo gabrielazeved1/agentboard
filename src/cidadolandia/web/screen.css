@@ -1,0 +1,94 @@
+/* cores e contraste de cada estado: specs/002-browser-state-screen/contracts/screen.md */
+[hidden] {
+  display: none;
+}
+
+body {
+  margin: 0;
+  padding: 1.5rem;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  color: #1a1a1a;
+  background: #f3f4f6;
+}
+
+h1 {
+  margin: 0 0 1rem;
+}
+
+#blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* tamanho mínimo fixo: um nome longo quebra dentro do bloco, sem empurrar os outros */
+.block {
+  box-sizing: border-box;
+  min-height: 6rem;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.block-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+[data-state="working"] {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+[data-state="waiting"] {
+  background: #f59e0b;
+  color: #1a1a1a;
+}
+
+[data-state="stopped"] {
+  background: #15803d;
+  color: #ffffff;
+}
+
+[data-state="no_signal"] {
+  background: #4b5563;
+  color: #ffffff;
+}
+
+[data-state="unknown"] {
+  background: #374151;
+  color: #ffffff;
+}
+
+/* faixa fixa no topo: precisa estar à vista sem rolar a página */
+#connection-banner {
+  position: sticky;
+  top: 0;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 700;
+  background: #991b1b;
+  color: #ffffff;
+}
+
+/* bloco desatualizado perde a cor do estado e não se parece com nenhum dos quatro */
+body[data-connection="lost"] .block {
+  background: repeating-linear-gradient(135deg, #e5e7eb 0 0.5rem, #d1d5db 0.5rem 1rem);
+  color: #374151;
+  border: 2px dashed #374151;
+}
+
+.stale-tag {
+  display: none;
+}
+
+body[data-connection="lost"] .stale-tag {
+  display: inline;
+}

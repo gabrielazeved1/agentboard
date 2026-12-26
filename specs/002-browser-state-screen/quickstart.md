@@ -97,8 +97,8 @@ Com a página aberta e pelo menos um projeto `trabalhando`:
 ## 7. Só observar, só local
 
 1. Procure na página um botão, campo ou link que envie algo. Esperado: não há nenhum.
-2. Abra as ferramentas do navegador, aba Rede. Esperado: os únicos pedidos são `GET /` e os arquivos da
-   página, e depois `GET /state` a cada segundo. Nenhum pedido a outro endereço.
+2. Abra as ferramentas do navegador, aba Rede. Esperado: os únicos pedidos são `GET /`, os arquivos da
+   página, um `GET /favicon.ico` que responde `204` e, depois, `GET /state` a cada segundo. Nenhum pedido a outro endereço.
 3. Em outra máquina da mesma rede, tente abrir `http://<ip-do-seu-computador>:8765/`. Esperado: a conexão é
    recusada.
 4. Com o servidor rodando, procure nos logs e na tela do terminal qualquer prompt, comando, pasta de projeto ou

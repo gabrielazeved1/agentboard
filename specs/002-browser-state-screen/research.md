@@ -55,8 +55,9 @@
   recebem `405`) e serve `index.html` em `/`. O `TrustedHostMiddleware` já em uso vale para essas rotas também.
 - **Verificar na implementação**: o tipo de conteúdo (`MIME`) de `.js` e `.css` servido tem de ser o que o
   navegador exige para módulos (`text/javascript`). Um teste confere.
-- **Ícone**: a página declara um ícone vazio (`<link rel="icon" href="data:,">`), para o navegador não pedir
-  `/favicon.ico` a cada abertura e encher o log de erros 404.
+- **Ícone**: a página não declara ícone. O navegador pede `/favicon.ico` sozinho e o servidor responde `204` sem
+  conteúdo, para não haver um 404 a cada abertura. Primeiro a página declarava `<link rel="icon" href="data:,">`,
+  mas a política `default-src 'self'` bloqueia esse endereço (item 11, resultado 11).
 
 ## 5. O que o servidor devolve
 
@@ -201,3 +202,7 @@ Complemento de 2026-12-26 (tarefa T035, da convergência):
     temporária (`pip wheel . --no-deps`, com o `setuptools` baixado no ambiente isolado do build) trouxe
     `cidadolandia/web/index.html`, `screen.css`, `state.js`, `watcher.js` e `main.js`. O `package-data` do
     `pyproject.toml` está certo. Não instalei a wheel para rodar o servidor, só conferi o conteúdo.
+11. **Achado e corrigido** (tarefa T036, feita com você no Firefox): o console mostrou `Content-Security-Policy: The
+    page's settings blocked the loading of a resource (img-src) at data:` por causa do ícone `data:,` (item 11,
+    resultado 1). A página deixou de declarar o ícone, e o servidor responde `204` em `GET /favicon.ico`. Os
+    testes de `test_web_files.py` cobrem as duas coisas.

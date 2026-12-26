@@ -51,6 +51,7 @@ Entrega a página. Também respondem `GET` as páginas e arquivos abaixo, todos 
 | --- | --- |
 | `/` (e `/index.html`) | `text/html` |
 | `/screen.css` | `text/css` |
+| `/favicon.ico` | sem conteúdo (`204`): a página não tem ícone, e a resposta evita um `404` |
 | `/state.js`, `/watcher.js`, `/main.js` | `text/javascript` |
 
 Qualquer outro caminho recebe `404`. Qualquer método que não seja `GET` ou `HEAD` recebe `405`.

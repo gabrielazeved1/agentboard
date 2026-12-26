@@ -140,6 +140,11 @@ def test_the_banner_starts_hidden_with_the_exact_texts():
     assert "Conectando ao servidor…" in html
 
 
+def test_the_sprite_takes_no_room_in_the_page():
+    # um svg inline mantém a linha dele no fluxo, mesmo com 0 de altura, e empurra o título
+    assert declared(css_rule_for(".sprite"), "position") == "absolute"
+
+
 def test_the_hidden_attribute_wins_over_the_display_of_the_counts_and_the_banner():
     # #counts e .count definem display, e um seletor de id ou classe vence [hidden] sem !important
     rule = css_rule_for("[hidden]")
@@ -361,6 +366,13 @@ def palette():
     ]
 
 
+def test_the_palette_size_in_the_script_is_the_number_of_colors_in_the_css():
+    declared_size = re.search(r"export const PALETTE_SIZE = (\d+);", read_web_file("state.js"))
+
+    assert declared_size is not None
+    assert int(declared_size.group(1)) == PALETTE_SIZE == len(palette())
+
+
 def test_the_palette_has_12_colors_that_stand_out_from_the_page_and_from_each_other():
     colors = palette()
     page = declared(css_rule_for("body"), "background")
@@ -395,6 +407,24 @@ def test_the_folder_color_never_depends_on_the_state():
         assert "--folder" not in body, selector
         if selector.strip().endswith("]"):
             assert "background" not in body, selector
+
+
+def px(value):
+    if value.endswith("rem"):
+        return float(value.removesuffix("rem")) * 16
+    return float(value.removesuffix("px"))
+
+
+def test_the_waiting_folder_keeps_the_same_size_as_the_others():
+    # a borda de quem espera é mais grossa, então o padding encolhe o mesmo tanto: a caixa de dentro
+    # (e com ela a altura da linha e a quebra do nome) fica igual, e nenhuma pasta muda de lugar
+    base = css_rule_for(".folder")
+    waiting = css_rule_for('.folder[data-state="waiting"]')
+    extra = px(declared(waiting, "border-width")) - px(declared(base, "border").split()[0])
+    padding = declared(waiting, "padding")
+
+    assert extra > 0
+    assert padding == f"calc({declared(base, 'padding')} - {extra:g}px)"
 
 
 def test_the_waiting_folder_is_highlighted_without_using_color_alone_or_motion():
@@ -455,12 +485,12 @@ def test_the_folder_is_readable_by_a_screen_reader():
     assert 'role="alert"' in html
 
 
-# conta com a folha de duas linhas de nome, que é mais alta que a medida mínima dela
-ASSUMED_FOLDER_HEIGHT_REM = 8
+# o cabeçalho (título e uma ou duas linhas de contagem) não vem do css, então é uma medida assumida,
+# conferida no navegador na verificação do quickstart (passo 4)
 HEADER_AND_COUNTS_REM = 8
 
 
-def test_the_folders_fit_twelve_in_a_1280_by_720_window():
+def test_the_folder_sizes_in_the_css_estimate_that_twelve_fit_in_1280_by_720():
     grid = css_rule_for("#folders")
     column = float(
         re.search(r"minmax\(([\d.]+)rem", declared(grid, "grid-template-columns")).group(1)
@@ -468,17 +498,20 @@ def test_the_folders_fit_twelve_in_a_1280_by_720_window():
     row_gap, column_gap = (float(v.removesuffix("rem")) for v in declared(grid, "gap").split())
     padding = float(declared(css_rule_for("body"), "padding").removesuffix("rem"))
     top = float(declared(grid, "padding").split()[0].removesuffix("rem"))
+    folder = css_rule_for(".folder")
+    sheet_height = float(declared(css_rule_for(".sheet"), "min-height").removesuffix("rem"))
+    # a folha mínima, o padding dos dois lados e a borda de 4 px de quem espera, a mais grossa
+    folder_height = sheet_height + 2 * float(declared(folder, "padding").removesuffix("rem"))
+    folder_height += (
+        2 * px(declared(css_rule_for('.folder[data-state="waiting"]'), "border-width")) / 16
+    )
+    # com uma linha de nome a mais (quebra de nome longo) a folha cresce cerca de uma linha
+    folder_height += 1.25
 
     width = 1280 / 16 - 2 * padding
     columns = int((width + column_gap) // (column + column_gap))
     rows = -(-12 // columns)
-    height = (
-        2 * padding
-        + HEADER_AND_COUNTS_REM
-        + top
-        + rows * ASSUMED_FOLDER_HEIGHT_REM
-        + (rows - 1) * row_gap
-    )
+    height = 2 * padding + HEADER_AND_COUNTS_REM + top + rows * folder_height + (rows - 1) * row_gap
 
     assert columns >= 4, columns
     assert height <= 720 / 16, (columns, rows, height)

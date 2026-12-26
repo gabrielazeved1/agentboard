@@ -66,6 +66,11 @@ h1 {
   list-style: none;
 }
 
+/* o sprite só guarda os desenhos dos ícones: fora do fluxo, para não deixar uma linha vazia acima do título */
+.sprite {
+  position: absolute;
+}
+
 /* a cor do projeto pinta só o corpo e a aba: o nome e o selo ficam na folha branca */
 .folder {
   --folder: #6b7280;
@@ -182,9 +187,11 @@ h1 {
   fill: currentColor;
 }
 
-/* quem espera por você se destaca pela borda grossa e pelo selo escuro: sem cor, sem movimento, no mesmo lugar */
+/* quem espera por você se destaca pela borda grossa e pelo selo escuro: sem cor, sem movimento, no mesmo lugar.
+   o padding encolhe o tanto que a borda engrossa (3px), para a pasta não ficar maior que as outras */
 .folder[data-state="waiting"] {
   border-width: 4px;
+  padding: calc(0.5rem - 3px);
 }
 
 .folder[data-state="waiting"] .badge {

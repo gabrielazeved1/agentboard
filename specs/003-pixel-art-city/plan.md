@@ -113,7 +113,7 @@ src/cidadolandia/
         ├── no_signal.png       #   sem sinal (48×48)
         ├── unknown.png         #   estado desconhecido (48×48)
         ├── stale.png           #   conexão perdida, desatualizado (48×48)
-        ├── ground.png          #   calçada e rua, em faixa que se repete (48×16)
+        ├── ground.png          #   calçada e rua, em faixa que se repete (48×8)
         └── skyline.png         #   horizonte distante, em faixa que se repete (96×32)
 
 art/                            # novo: a fonte dos desenhos

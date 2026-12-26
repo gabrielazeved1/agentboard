@@ -46,7 +46,7 @@ Cada desenho é um arquivo de `src/cidadolandia/web/img/`. Formato e regras em
 Regras:
 
 - A chave de um prédio é o valor de `state`. Não existe mapa em JavaScript: o CSS liga `data-state` ao arquivo.
-- Todo desenho de prédio tem 48×48 e aparece a 144×144 (3×). A calçada (48×16) e o horizonte (96×32) repetem na horizontal.
+- Todo desenho de prédio tem 48×48 e aparece a 144×144 (3×). A calçada (48×8) e o horizonte (96×32) repetem na horizontal.
 - Os seis desenhos de prédio precisam diferir entre si em tons de cinza (research.md, item 5).
 
 ## ImageRecord (registro de licenças)

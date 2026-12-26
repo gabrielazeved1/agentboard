@@ -23,7 +23,7 @@ com pixels nítidos.
 | Arquivo | Tamanho (pixels) | Mostrado a | Observação |
 | --- | --- | --- | --- |
 | `working.png`, `waiting.png`, `stopped.png`, `no_signal.png`, `unknown.png`, `stale.png` | 48×48 | 144×144 | fundo transparente, prédio em pé na base do quadro |
-| `ground.png` | 48×16 | 144×48 | calçada e rua, repete na horizontal sem emenda visível |
+| `ground.png` | 48×8 | 144×24 | calçada e rua, repete na horizontal sem emenda visível |
 | `skyline.png` | 96×32 | 288×96 | horizonte distante, repete na horizontal sem emenda visível |
 
 Formato obrigatório de cada PNG:
@@ -52,7 +52,7 @@ desenha sou eu, e você aprova olhando (quickstart, passos 4 e 5).
 | `no_signal.png` | prédio médio, telhado reto, mastro com antena parabólica, risco diagonal na fachada, janelas apagadas, parede cinza |
 | `unknown.png` | prédio médio, topo reto, sem janelas, um "?" grande na fachada, parede cinza escuro |
 | `stale.png` | a silhueta de um prédio coberta por lona clara listrada e andaime, contorno tracejado |
-| `ground.png` | calçada e rua em faixa de 48×16 que emenda consigo mesma |
+| `ground.png` | calçada e rua em faixa de 48×8 que emenda consigo mesma |
 | `skyline.png` | horizonte distante em azuis e cinzas, faixa de 96×32 que emenda consigo mesma |
 
 ## Distinção em tons de cinza (os seis prédios)

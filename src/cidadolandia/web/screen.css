@@ -75,8 +75,19 @@ h1 {
   background-image: url("img/unknown.png");
 }
 
+/* a camada que não aparece usa visibility e nunca display: o navegador já baixou a imagem de
+   desatualizado, que com o servidor fora do ar não poderia mais ser pedida */
 .art-stale {
+  background-image: url("img/stale.png");
   visibility: hidden;
+}
+
+body[data-connection="lost"] .art-state {
+  visibility: hidden;
+}
+
+body[data-connection="lost"] .art-stale {
+  visibility: visible;
 }
 
 /* tamanho mínimo fixo: um nome longo quebra dentro da placa, sem empurrar os outros prédios */

@@ -1,0 +1,157 @@
+# Research: Tela de estado no navegador
+
+## 1. Como a tela recebe as mudanças
+
+- **Decisão**: consulta periódica (polling). A página faz `GET /state` logo ao abrir e depois 1 s
+  depois do fim de cada consulta, sem nunca ter duas ao mesmo tempo. Quando a aba volta a ficar à vista
+  (`visibilitychange`), consulta na hora.
+- **Motivo**: é o caminho mais simples que atende a spec. 1 s dentro da meta de 2 s (SC-002). O "sem sinal"
+  é calculado na hora de ler (feature 001, item 9), então uma consulta periódica mostra esse estado sozinha,
+  sem o servidor ter de empurrar nada. A queda do servidor vira só "a consulta falhou", e a recuperação é
+  "a consulta voltou a funcionar", sem lógica de reconexão. O custo, uns poucos pedidos por segundo
+  em `127.0.0.1`, é desprezível. O volta-à-aba cobre a aba em segundo plano, onde o navegador atrasa os
+  temporizadores.
+- **Alternativas descartadas**:
+  - *Server-Sent Events*: empurra a mudança na hora, mas o servidor teria de manter conexões abertas.
+    O Uvicorn espera essas conexões fecharem ao desligar (Ctrl+C demora), o `TestClient` trava numa resposta
+    sem fim, e ainda assim seria preciso um laço periódico para o "sem sinal". Ganho de menos de 1 s.
+  - *WebSocket*: mesmos problemas e mais código, para uma tela que só recebe.
+
+## 2. Detectar queda e reconectar
+
+- **Decisão**: uma consulta conta como falha se der erro de rede, passar de 2 s, vier com status diferente
+  de 200 ou com um corpo que não tem o formato do contrato. A primeira falha já marca a conexão como perdida,
+  e a primeira consulta boa volta a marcar como conectada. Entre uma consulta e a seguinte há sempre 1 s, sem
+  recuo progressivo.
+- **Motivo**: no mesmo computador uma falha isolada quase sempre é queda de verdade, e esperar mais de uma
+  falha só atrasaria o aviso. Pior caso do aviso: até 1 s de espera mais 2 s de limite, 3 s no total, dentro
+  dos 5 s do SC-004. A recuperação leva até 1 s depois que o servidor volta (SC-005 dá 10 s). Como cada
+  consulta traz o estado completo, o que mudou durante a queda aparece sem lógica extra (FR-013).
+- **Primeira consulta**: antes da primeira resposta a página mostra "Conectando ao servidor…". Se a primeira
+  falhar, vale o mesmo aviso de conexão perdida e a lista fica vazia, sem inventar blocos (história 3, cenário 5).
+  A página só chega ao navegador se o servidor estava no ar naquele momento, então esse caso só acontece se ele cair
+  logo em seguida.
+- **Alternativa descartada**: exigir 2 ou 3 falhas seguidas. Evita piscar numa rede ruim, mas aqui a rede é o
+  próprio computador.
+
+## 3. Tecnologia da página
+
+- **Decisão**: HTML, CSS e JavaScript (módulos ES) puros, em arquivos servidos como estão. Sem build, sem
+  `package.json`, sem biblioteca.
+- **Divergência do `CLAUDE.md`**: o arquivo cita TypeScript e PixiJS para a tela gráfica, como *proposta* que
+  fica para outra feature. Esta feature é só blocos coloridos com texto, então não precisa de PixiJS. TypeScript
+  exigiria o compilador (`tsc`), que é dependência nova e precisa da sua aprovação, e um passo de build antes de
+  rodar. Para ~150 linhas de JavaScript não compensa. Quando vier a cidade em pixel art, a escolha entre
+  TypeScript e PixiJS é daquela feature, e o que escrevi aqui continua servindo como está.
+- **Alternativas descartadas**: Vite com TypeScript (build e dependências) e um framework (React, Vue: dependência
+  e peso demais para uma lista de blocos).
+
+## 4. Como o servidor entrega a página
+
+- **Decisão**: `StaticFiles(directory=web, html=True)` do Starlette, montado em `/` depois das rotas
+  `POST /events` e `GET /state`. A pasta `web/` entra nos dados do pacote (`package-data` no `pyproject.toml`) para a
+  página também funcionar fora da instalação editável.
+- **Motivo**: sem dependência (o `StaticFiles` vem com o FastAPI), responde só a `GET` e `HEAD` (outros métodos
+  recebem `405`) e serve `index.html` em `/`. O `TrustedHostMiddleware` já em uso vale para essas rotas também.
+- **Verificar na implementação**: o tipo de conteúdo (`MIME`) de `.js` e `.css` servido tem de ser o que o
+  navegador exige para módulos (`text/javascript`). Um teste confere.
+- **Ícone**: a página declara um ícone vazio (`<link rel="icon" href="data:,">`), para o navegador não pedir
+  `/favicon.ico` a cada abertura e encher o log de erros 404.
+
+## 5. O que o servidor devolve
+
+- **Decisão**: `GET /state` devolve `{"projects": [{"name", "state", "label"}, ...]}`, na ordem do arquivo
+  de configuração. `state` é o valor técnico (`working`, `waiting`, `stopped`, `no_signal`) e `label` é o texto em
+  português do terminal (`LABELS` de `display.py`).
+- **Motivo**: a lista vem de `Tracker.project_states()`, a mesma chamada que o terminal usa, o que garante o SC-006
+  (tela igual ao terminal) sem repetir a regra de prioridade nem o cálculo de "sem sinal". Mandar o `label` pronto
+  evita um segundo dicionário de textos no JavaScript e mantém os textos iguais nas duas telas. A página usa
+  `state` para a cor e `label` para o texto.
+- **O que não sai**: pasta do projeto, sessões, identificadores de sessão, horários. A tela mostra só o que a spec
+  pede (FR-017).
+- **Ordem**: a do arquivo de configuração. O `dict` do `Tracker` já mantém essa ordem, então os blocos não trocam
+  de lugar quando o estado muda.
+- **Alternativa descartada**: devolver só `state` e ter os rótulos no JavaScript. Dois lugares para manter, e
+  o risco de tela e terminal chamarem o mesmo estado por nomes diferentes.
+
+## 6. Segurança
+
+- **Bind e `Host`**: sem mudança. O servidor continua em `127.0.0.1` e o `TrustedHostMiddleware` recusa `Host` que
+  não seja `127.0.0.1` ou `localhost`. Agora que há uma página com dados, o filtro de `Host` passa a proteger
+  também a leitura: sem ele, uma página qualquer aberta no navegador poderia, por DNS rebinding, ler os nomes
+  dos projetos.
+- **Sem CORS**: o servidor não envia cabeçalhos CORS, então outra origem não consegue ler a resposta do `/state`.
+- **Cabeçalhos novos** (em todas as respostas, por um middleware pequeno):
+  - `Content-Security-Policy: default-src 'self'`: a página só carrega o que vem do próprio servidor, e é uma
+    segunda barreira para o FR-021. Por isso a página não usa estilo nem script dentro do HTML.
+  - `X-Content-Type-Options: nosniff`.
+  - No `/state`, `Cache-Control: no-store`, para o navegador nunca mostrar um estado guardado como se fosse atual.
+- **Texto vindo do servidor**: o nome do projeto entra na página com `textContent`, nunca como HTML. Um nome com
+  `<` ou `&` aparece como texto e não vira marcação.
+
+## 7. Cores e acessibilidade
+
+- **Decisão**: uma cor de fundo por estado, com texto de contraste alto, e o texto do estado sempre dentro do bloco
+  (FR-005). Valores completos em [contracts/screen.md](./contracts/screen.md).
+
+  | Estado | Cor de fundo | Texto |
+  | --- | --- | --- |
+  | trabalhando | azul `#1d4ed8` | branco |
+  | esperando você | âmbar `#f59e0b` | quase preto `#1a1a1a` |
+  | parado | verde `#15803d` | branco |
+  | sem sinal | cinza `#4b5563` | branco |
+
+- **Motivo**: o âmbar é o único claro, porque "esperando você" é o estado que quem olha não pode perder. Os quatro
+  usam texto com contraste de pelo menos 4,5:1 sobre o fundo (os valores foram calculados, ver contrato).
+  Azul e verde ficam parecidos para quem tem daltonismo, e por isso o texto do estado é obrigatório e não a cor.
+- **Bloco desatualizado**: o bloco fica com a cor tirada (cinza claro listrado), com borda tracejada e a palavra
+  "desatualizado" dentro dele. Não se parece com nenhuma das quatro cores, nem com o "sem sinal" cinza escuro.
+- **Aviso de conexão**: faixa no topo, `role="alert"`, que leitores de tela anunciam quando ela aparece.
+- **Alternativa descartada**: ícones ou animação por estado. Animação e pixel art ficam para a próxima feature (FR-020).
+
+## 8. Atualizar só o que mudou
+
+- **Decisão**: cada bloco é identificado pelo nome do projeto. A função pura `planUpdate(mostrados, recebidos)`
+  devolve o que fazer: blocos a criar, a atualizar (só se o estado mudou), a remover e a nova ordem. O `main.js`
+  só executa o plano no DOM.
+- **Motivo**: cumpre o FR-008 (blocos que não mudaram nem são tocados) e deixa essa regra testável sem DOM.
+  Cobre também o servidor reiniciar com outra lista de projetos (blocos novos aparecem, sumidos saem), mesmo a
+  spec só exigindo uma lista fixa.
+- **Estado desconhecido**: se `state` não for um dos quatro, o bloco aparece com rótulo "desconhecido" e uma
+  cor neutra, em vez de sumir ou derrubar a tela (spec, Edge Cases). Um corpo que não tem o formato esperado
+  é falha de conexão (item 2), não "estado desconhecido".
+
+## 9. Como testar
+
+- **pytest** (sem mudar nada no jeito de rodar): `snapshot.py`, o `/state` (conteúdo, ordem, cabeçalhos,
+  `Host` não local, método diferente de `GET`), a página servida e o tipo de conteúdo, e os arquivos da página
+  (sem `<button>`, `<input>`, `<form>`, `<textarea>`, `<select>`, sem `http://` ou `https://`, só `GET /state` no
+  JavaScript). O `test_privacy.py` ganha o caso de procurar a pasta do projeto e um marcador secreto nas
+  respostas.
+- **`node --test tests/js`**: `state.js` (validar a resposta, planejar as mudanças) e `watcher.js` (conectada,
+  perdida, limite de 2 s, recuperação, nunca duas consultas ao mesmo tempo). O laço recebe `fetch`, temporizadores
+  e funções de aviso por parâmetro, então os testes não precisam de navegador. Usa só o que vem no Node, sem pacote
+  npm, e, por não ter `package.json`, os arquivos `.js` entram como módulos pela detecção automática do Node 22.7+.
+- **Lacuna aceita**: o `main.js` (cerca de 40 linhas que criam elementos, trocam `textContent` e ligam o `fetch`) não
+  tem teste automático. É conferido no quickstart, num navegador de verdade, nos passos 4 a 7.
+- **Alternativas descartadas**: Playwright ou Selenium (baixam um navegador de centenas de MB e são dependência nova)
+  e `jsdom` (dependência npm nova, só para cobrir ~40 linhas). Se você preferir ter o navegador no teste automático,
+  é uma dependência a aprovar, e o plano muda só nos testes.
+
+## 10. Dependências
+
+Nenhuma nova.
+
+| Item | Onde | Situação |
+| --- | --- | --- |
+| `StaticFiles` | execução, vem com o Starlette (já no FastAPI) | sem dependência nova |
+| `node --test` | só para testar a lógica da tela, vem com o Node | ferramenta da máquina, sem pacote npm |
+
+O Node 22.7 ou mais novo passa a ser pré-requisito para rodar os testes da tela, não para rodar o servidor.
+
+## 11. A verificar na prática
+
+1. O `Content-Security-Policy: default-src 'self'` não bloqueia o `data:,` do ícone. Se bloquear, troca por um
+   ícone servido pelo próprio servidor.
+2. A aba em segundo plano e depois à vista mostra o estado atual em até 2 s (spec, história 2, cenário 4).
+3. O `AbortSignal` realmente cancela a consulta que passou de 2 s, sem acumular consultas penduradas.

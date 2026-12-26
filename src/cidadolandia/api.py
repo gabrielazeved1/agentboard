@@ -9,8 +9,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from cidadolandia.display import run_display, write_to_terminal
 from cidadolandia.projects import find_project
+from cidadolandia.snapshot import build_snapshot
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+
+# a página só carrega o que vem do próprio servidor
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'",
+    "X-Content-Type-Options": "nosniff",
+}
 
 
 class Event(BaseModel):
@@ -34,6 +41,13 @@ def create_app(config, tracker, write=write_to_terminal):
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 
+    # registrado depois do filtro de host, então também vale para as respostas 400 dele
+    @app.middleware("http")
+    async def add_security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        return response
+
     # a resposta padrão repete o corpo recebido, que pode ter código e segredos
     @app.exception_handler(RequestValidationError)
     async def reject_invalid_event(request, error):
@@ -50,5 +64,12 @@ def create_app(config, tracker, write=write_to_terminal):
             event.notification_type,
         )
         return Response(status_code=204)
+
+    # sem cache: o navegador nunca pode mostrar um estado guardado como se fosse o atual
+    @app.get("/state")
+    async def read_state():
+        return JSONResponse(
+            build_snapshot(tracker.project_states()), headers={"Cache-Control": "no-store"}
+        )
 
     return app

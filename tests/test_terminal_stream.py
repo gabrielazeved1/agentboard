@@ -1,5 +1,7 @@
 import json
 import signal
+import time
+from pathlib import Path
 
 import pytest
 from conftest import TERMINAL_TOKEN
@@ -237,3 +239,55 @@ def test_the_token_is_only_accepted_in_the_first_message(terminal_client, fake_t
 
     assert frames.closed_with == 4401
     assert fake_tmux_scenario.attached() == []
+
+
+VERBS_THE_SERVER_MAY_USE = {"-V", "-u", "list-sessions", "show-options", "attach-session"}
+WHAT_A_BROWSER_COULD_SEND = {
+    "text": lambda websocket: websocket.send_text("ls\n"),
+    "empty text": lambda websocket: websocket.send_text(""),
+    "ctrl-c": lambda websocket: websocket.send_bytes(b"\x03"),
+    "arrow": lambda websocket: websocket.send_bytes(b"\x1b[A"),
+    "another open": lambda websocket: send_open(websocket),
+}
+
+
+@pytest.mark.parametrize("kind", list(WHAT_A_BROWSER_COULD_SEND))
+def test_anything_the_browser_sends_after_the_first_message_closes_with_1008_and_reaches_nothing(
+    terminal_client, fake_tmux_scenario, kind
+):
+    with connect(terminal_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        WHAT_A_BROWSER_COULD_SEND[kind](websocket)
+        frames = Frames(websocket).until(lambda f: False)
+        # o cliente do tmux ainda leria o stdin por mais um tempo se algo tivesse chegado
+        time.sleep(0.3)
+        (client,) = fake_tmux_scenario.attached()
+
+    assert frames.closed_with == 1008
+    assert {"type": "ended"} not in frames.texts
+    assert client["stdin"] == b""
+
+
+def test_the_session_is_untouched(terminal_client, fake_tmux_scenario):
+    before = json.loads(fake_tmux_scenario.path.read_text())
+
+    with connect(terminal_client) as websocket:
+        send_open(websocket)
+        read_ready_and_the_screen(websocket)
+        websocket.send_text("rm -rf /\n")
+        Frames(websocket).until(lambda f: False)
+
+    assert json.loads(fake_tmux_scenario.path.read_text()) == before
+    verbs = {a for call in fake_tmux_scenario.calls() for a in call["argv"][:2]}
+    assert verbs <= VERBS_THE_SERVER_MAY_USE | {"-T"}
+    attaches = [c for c in fake_tmux_scenario.calls() if "attach-session" in c["argv"]]
+    assert len(attaches) == 1
+    assert "-r" in attaches[0]["argv"]
+
+
+def test_no_function_writes_to_the_pty():
+    viewer = (Path(__file__).parent.parent / "src" / "cidadolandia" / "viewer.py").read_text()
+
+    for forbidden in ["os.write", ".write(", "send", "writer", "transport.write", "stdin.write"]:
+        assert forbidden not in viewer, forbidden

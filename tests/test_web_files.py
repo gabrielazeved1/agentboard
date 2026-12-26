@@ -679,3 +679,74 @@ def test_the_panel_texts_are_in_portuguese_and_show_no_folder_of_the_machine():
     for path in ("terminals.js", "index.html"):
         assert "/Users/" not in read_web_file(path)
         assert "/home/" not in read_web_file(path)
+
+
+def own_scripts():
+    return {path.name: path.read_text() for path in web_files(".js")}
+
+
+def test_the_socket_script_has_one_send_and_it_is_the_open_message():
+    socket = read_web_file("terminal-socket.js")
+
+    assert socket.count(".send(") == 1
+    lines = socket.splitlines()
+    index = next(i for i, line in enumerate(lines) if ".send(" in line)
+    assert "socket.onopen = () => {" in lines[index - 1]
+    assert 'type: "open"' in lines[index]
+    # nenhuma função exportada devolve o socket nem um jeito de enviar
+    exported = re.findall(r"export (?:async )?function (\w+)", socket)
+    assert sorted(exported) == ["nextTerminalState", "openTerminalSocket", "socketUrl"]
+    assert "return { stop" in socket
+
+
+EVERYTHING_THE_USER_DOES = [
+    "onData",
+    "onBinary",
+    "onKey",
+    "keydown",
+    "keypress",
+    "keyup",
+    "paste",
+    "wheel",
+    "contenteditable",
+    "beforeinput",
+    "execCommand",
+]
+
+
+def test_no_script_listens_to_what_the_user_types_or_pastes():
+    for name, text in own_scripts().items():
+        for word in EVERYTHING_THE_USER_DOES:
+            # a pasta é um <li>: só o teclado do main.js a ativa com Enter e Espaço, e nada mais
+            if name == "main.js" and word == "keydown":
+                continue
+            assert word not in text, f"{word} em {name}"
+    main = read_web_file("main.js")
+    assert main.count('"keydown"') == 1
+    assert 'event.key === "Enter" || event.key === " "' in main
+
+
+def test_the_terminal_script_makes_the_terminal_read_only():
+    script = read_web_file("terminal.js")
+
+    for setting in [
+        "disableStdin: true",
+        "scrollback: 0",
+        "cursorBlink: false",
+        'cursorInactiveStyle: "block"',
+        "tabIndex = -1",
+    ]:
+        assert setting in script, setting
+
+
+def test_the_read_only_notice_is_always_on_the_terminal():
+    page = read_web_file("index.html")
+    terminal = read_web_file("terminal.html")
+
+    bar_tag = re.search(r'<span class="readonly-tag"[^>]*>Somente leitura</span>', terminal)
+    panel_tag = re.search(
+        r'<p class="readonly-tag"[^>]*>Somente leitura: o que você digita não chega à sessão\.</p>',
+        page,
+    )
+    assert bar_tag and "hidden" not in bar_tag.group(0)
+    assert panel_tag and "hidden" not in panel_tag.group(0)

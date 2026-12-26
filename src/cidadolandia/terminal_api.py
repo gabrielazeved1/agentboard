@@ -14,6 +14,7 @@ FIRST_MESSAGE_SECONDS = 5
 FIRST_MESSAGE_MAX_BYTES = 1024
 OPEN_FIELDS = {"type", "token", "project", "session"}
 CLOSE_NORMAL = 1000
+CLOSE_POLICY = 1008
 CLOSE_BAD_FIRST_MESSAGE = 4400
 CLOSE_BAD_TOKEN = 4401
 CLOSE_NOT_FOUND = 4404
@@ -71,9 +72,11 @@ async def read_open_message(websocket, seconds):
     return fields
 
 
-async def wait_for_the_browser_to_leave(websocket):
-    while (await websocket.receive())["type"] != "websocket.disconnect":
-        pass
+# depois da primeira mensagem o navegador não tem nada a dizer: qualquer coisa que venha (texto ou
+# bytes) nunca é lida como dado, só encerra a conexão. devolve se o navegador falou em vez de sair
+async def browser_spoke(websocket):
+    message = await websocket.receive()
+    return message["type"] != "websocket.disconnect"
 
 
 async def send_the_screen(websocket, viewer):
@@ -109,7 +112,7 @@ def add_terminal_routes(app, config, access, tmux, first_message_seconds=FIRST_M
     @app.websocket("/terminals/ws")
     async def stream_terminal(websocket: WebSocket):
         if not access.enabled or not access.accepts_origin(websocket.headers.get("origin")):
-            await websocket.close(code=1008)
+            await websocket.close(code=CLOSE_POLICY)
             return
         await websocket.accept()
         fields = await read_open_message(websocket, first_message_seconds)
@@ -142,7 +145,7 @@ async def serve_viewer(websocket, tmux, session, rows):
 # quem acabar primeiro encerra o outro: o cliente do tmux (a sessão acabou) ou o navegador
 async def keep_streaming(websocket, viewer):
     screen = asyncio.create_task(send_the_screen(websocket, viewer))
-    leaving = asyncio.create_task(wait_for_the_browser_to_leave(websocket))
+    leaving = asyncio.create_task(browser_spoke(websocket))
     try:
         done, _ = await asyncio.wait({screen, leaving}, return_when=asyncio.FIRST_COMPLETED)
     finally:
@@ -152,6 +155,8 @@ async def keep_streaming(websocket, viewer):
     if screen in done and screen.exception() is None:
         await websocket.send_text(json.dumps({"type": "ended"}))
         await close_quietly(websocket, CLOSE_NORMAL)
+    elif leaving in done and leaving.result():
+        await close_quietly(websocket, CLOSE_POLICY)
 
 
 # o navegador pode já ter ido embora: fechar de novo não é erro

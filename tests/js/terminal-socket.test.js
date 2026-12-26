@@ -50,7 +50,7 @@ function setup(overrides = {}) {
     session: "api-dev",
     token: TOKEN,
     onReady: (columns, rows) => events.ready.push([columns, rows]),
-    onData: (bytes) => events.data.push(bytes),
+    onOutput: (bytes) => events.data.push(bytes),
     onResize: (columns, rows) => events.resize.push([columns, rows]),
     onEnded: () => events.ended.push(true),
     onState: (state) => events.state.push(state),

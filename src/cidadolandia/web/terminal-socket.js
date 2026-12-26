@@ -19,7 +19,7 @@ export function openTerminalSocket({
   session,
   token,
   onReady,
-  onData,
+  onOutput,
   onResize,
   onEnded,
   onState,
@@ -39,7 +39,7 @@ export function openTerminalSocket({
   };
   socket.onmessage = (event) => {
     if (typeof event.data !== "string") {
-      onData(new Uint8Array(event.data));
+      onOutput(new Uint8Array(event.data));
       return;
     }
     let message;

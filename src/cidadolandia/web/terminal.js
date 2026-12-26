@@ -77,7 +77,7 @@ function connect() {
     session: current.session,
     token,
     onReady: createTerminal,
-    onData: (bytes) => terminal?.write(bytes),
+    onOutput: (bytes) => terminal?.write(bytes),
     onResize: (columns, rows) => {
       terminal.reset();
       terminal.resize(columns, rows);

@@ -1,13 +1,26 @@
 import re
+from itertools import combinations
 from pathlib import Path
+
+import pytest
+from svg_reader import rasterize_symbol, silhouette_difference
+
+from cidadolandia.display import LABELS
 
 WEB_DIR = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
 
 FOUR_STATE_COLORS = ["#1d4ed8", "#f59e0b", "#15803d", "#4b5563"]
-STATES_WITH_ART = ["working", "waiting", "stopped", "no_signal", "unknown"]
+STATES = ["working", "waiting", "stopped", "no_signal", "unknown"]
+# limites fixados antes de desenhar os ícones: se um não passar, muda-se o ícone, nunca o número
+MIN_DIFFERENT_SHARE = 0.20
+MIN_FILLED_SHARE = 0.25
+MIN_TEXT_CONTRAST = 7
 
+PALETTE_SIZE = 12
+MIN_PALETTE_CONTRAST = 3
+MIN_COLOR_DISTANCE = 12
 
-SCRIPTS = ["state.js", "watcher.js", "main.js"]
+SCRIPTS = ["state.js", "watcher.js", "main.js", "colors.js"]
 
 
 def read_web_file(name):
@@ -32,10 +45,31 @@ def contrast_ratio(foreground, background):
 
 
 def css_rule_for(selector):
+    # o seletor tem de abrir a linha: ".badge" não pode casar com ".folder .badge"
     css = read_web_file("screen.css")
-    match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    match = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", css)
     assert match, f"sem regra para {selector}"
     return match.group(1)
+
+
+def declared(rule, prop):
+    match = re.search(r"(?<![-\w])" + re.escape(prop) + r":\s*([^;]+);", rule)
+    assert match, f"a regra não define {prop}: {rule.strip()}"
+    return match.group(1).strip()
+
+
+def web_files(suffix):
+    return sorted(WEB_DIR.glob(f"*{suffix}"))
+
+
+IMAGE_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
+
+
+def test_web_has_no_image_file():
+    everything = sorted(WEB_DIR.rglob("*"))
+
+    assert [path.name for path in everything if path.suffix.lower() in IMAGE_SUFFIXES] == []
+    assert [path.name for path in everything if path.is_dir()] == []
 
 
 def test_root_serves_the_page(client):
@@ -49,7 +83,9 @@ def test_root_serves_the_page(client):
     # a política default-src 'self' bloqueia o ícone data:, e o navegador reclama no console
     assert "data:" not in html
     assert 'rel="icon"' not in html
-    assert '<ul id="city"' in html
+    assert '<ul id="folders"' in html
+    assert '<template id="folder-template"' in html
+    assert re.search(r'<ul id="counts"[^>]*aria-label="Projetos por estado"[^>]*\bhidden\b', html)
     assert 'role="alert"' in html
     assert '<script type="module" src="main.js"></script>' in html
 
@@ -81,14 +117,6 @@ def test_root_refuses_a_host_that_is_not_local(client):
     assert client.get("/", headers={"host": "exemplo.com"}).status_code == 400
 
 
-def test_each_state_with_art_points_to_its_own_image_that_exists():
-    for state in STATES_WITH_ART:
-        rule = css_rule_for(f'[data-state="{state}"] .art-state')
-
-        assert f'background-image: url("img/{state}.png")' in rule, state
-        assert (WEB_DIR / "img" / f"{state}.png").is_file(), state
-
-
 def test_the_page_writes_no_inline_style_or_inline_script():
     html = read_web_file("index.html")
 
@@ -101,6 +129,7 @@ def test_the_main_script_only_changes_classes_attributes_and_text():
 
     assert ".style." not in main
     assert "innerHTML" not in main
+    assert "createElementNS" not in main
 
 
 def test_the_banner_starts_hidden_with_the_exact_texts():
@@ -111,6 +140,18 @@ def test_the_banner_starts_hidden_with_the_exact_texts():
     assert "Conectando ao servidor…" in html
 
 
+def test_the_sprite_takes_no_room_in_the_page():
+    # um svg inline mantém a linha dele no fluxo, mesmo com 0 de altura, e empurra o título
+    assert declared(css_rule_for(".sprite"), "position") == "absolute"
+
+
+def test_the_hidden_attribute_wins_over_the_display_of_the_counts_and_the_banner():
+    # #counts e .count definem display, e um seletor de id ou classe vence [hidden] sem !important
+    rule = css_rule_for("[hidden]")
+
+    assert declared(rule, "display") == "none !important"
+
+
 def test_the_banner_has_its_colors_and_the_lost_connection_has_a_rule():
     banner = css_rule_for("#connection-banner")
 
@@ -119,38 +160,61 @@ def test_the_banner_has_its_colors_and_the_lost_connection_has_a_rule():
     assert '[data-connection="lost"]' in read_web_file("screen.css")
 
 
-def test_the_five_states_use_five_different_images():
-    images = []
-    for state in STATES_WITH_ART:
-        rule = css_rule_for(f'[data-state="{state}"] .art-state')
-        images.append(re.search(r'url\("(img/[a-z_]+\.png)"\)', rule).group(1))
-
-    assert len(set(images)) == len(STATES_WITH_ART), images
-
-
-def test_a_stale_plate_has_its_own_look_apart_from_the_four_states():
-    rule = css_rule_for('[data-connection="lost"] .plate')
+def test_a_stale_folder_has_its_own_look_apart_from_the_states():
+    rule = css_rule_for('body[data-connection="lost"] .folder')
 
     assert "#e5e7eb" in rule
     assert "dashed" in rule
     for color in FOUR_STATE_COLORS:
         assert color not in rule
+    for state in STATES:
+        for match in re.finditer(
+            r'(?m)^[^{}\n]*\[data-state="' + state + r'"\][^{}]*\{([^}]*)\}',
+            read_web_file("screen.css"),
+        ):
+            assert "dashed" not in match.group(1), state
+
+
+def test_with_a_lost_connection_the_folders_and_the_counts_are_marked_stale():
+    css = read_web_file("screen.css")
+
+    assert re.search(r'(?m)^body\[data-connection="lost"\] \.folder\s*\{', css)
+    assert "dashed" in css_rule_for('body[data-connection="lost"] #counts')
+    assert re.search(r'(?m)^body\[data-connection="lost"\] \.stale-tag\s*\{', css)
+    # o aviso é o próprio #connection-banner, que o main.js mostra tirando o hidden
+    assert 'id="connection-banner"' in read_web_file("index.html")
+    assert "connection-banner" in read_web_file("main.js")
 
 
 def test_the_stale_tag_is_hidden_unless_the_connection_is_lost():
     assert "display: none" in css_rule_for(".stale-tag")
-    assert "display: inline" in css_rule_for('[data-connection="lost"] .stale-tag')
+    assert "display: inline" in css_rule_for('body[data-connection="lost"] .stale-tag')
 
 
-def test_the_main_script_has_the_texts_of_the_blocks():
+def test_the_count_labels_match_the_ones_the_server_sends():
+    html = read_web_file("index.html")
+
+    items = re.findall(
+        r'<li class="count" data-state="([a-z_]+)"([^>]*)>'
+        r'.*?<span class="count-label">([^<]+)</span>',
+        html,
+        re.DOTALL,
+    )
+
+    expected = [(state.value, label) for state, label in LABELS.items()]
+    assert [(state, label) for state, _, label in items[:-1]] == expected
+    assert [(items[-1][0], items[-1][2])] == [("unknown", "desconhecido")]
+    assert all("hidden" not in attributes for _, attributes, _ in items[:-1])
+    assert "hidden" in items[-1][1]
+
+
+def test_the_main_script_has_the_texts_of_the_folders():
     main = read_web_file("main.js")
+    html = read_web_file("index.html")
 
-    assert "desatualizado" in main
+    # a marca de desatualizado vem no modelo da pasta, e o texto de lista vazia vem do script
+    assert "desatualizado" in html
     assert "Nenhum projeto cadastrado." in main
-
-
-def web_files(suffix):
-    return sorted(WEB_DIR.glob(f"*{suffix}"))
 
 
 def test_the_page_has_no_controls_to_send_anything():
@@ -193,15 +257,40 @@ def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things(
         "WebSocket",
         "EventSource",
         "sendBeacon",
-        "localStorage",
         "sessionStorage",
         "document.cookie",
+        "indexedDB",
+        "caches.",
+        "navigator.storage",
         "console.",
     ]
     for path in web_files(".js"):
         text = path.read_text()
         for word in forbidden:
             assert word not in text, f"{word} em {path.name}"
+
+
+def test_local_storage_is_only_used_by_the_color_scripts():
+    # o colors.js recebe o armazenamento por parâmetro, então só o main.js o abre
+    users = [path.name for path in web_files(".js") if "localStorage" in path.read_text()]
+
+    assert users == ["main.js"]
+    assert read_web_file("main.js").count("localStorage") == 1
+    assert "storage" in read_web_file("colors.js")
+
+
+def test_the_color_map_uses_one_key_and_only_get_item_and_set_item():
+    colors = read_web_file("colors.js")
+
+    assert re.findall(r'"cidadolandia\.[a-z]+"', colors) == ['"cidadolandia.cores"']
+    for word in ["removeItem", "clear(", ".key(", "length"]:
+        assert word not in colors, word
+    lines = colors.splitlines()
+    accesses = [i for i, line in enumerate(lines) if re.search(r"\.(getItem|setItem)\(", line)]
+    assert len(accesses) == 2
+    for index in accesses:
+        before = "\n".join(lines[:index])
+        assert before.rfind("try {") > before.rfind("catch"), f"acesso fora de try: {lines[index]}"
 
 
 def test_favicon_answers_204_without_content_so_there_is_no_404(client):
@@ -212,52 +301,25 @@ def test_favicon_answers_204_without_content_so_there_is_no_404(client):
     assert response.headers["content-security-policy"] == "default-src 'self'"
 
 
-def test_the_city_is_a_wrapping_grid_of_buildings():
-    rule = css_rule_for("#city")
+def test_the_folders_are_a_wrapping_grid():
+    rule = css_rule_for("#folders")
 
     assert "display: grid" in rule
     assert "auto-fill" in rule
 
 
-def test_each_lot_stands_on_a_repeating_sidewalk_and_the_sky_has_a_repeating_skyline():
-    lot = css_rule_for(".lot")
-    body = css_rule_for("body")
-
-    assert 'url("img/ground.png")' in lot
-    assert "repeat-x" in lot
-    assert 'url("img/skyline.png")' in body
-    assert "repeat-x" in body
-
-
-def test_the_art_is_shown_at_whole_multiples_of_its_pixels_without_blurring():
-    rule = css_rule_for(".art")
-
-    assert "width: 144px" in rule
-    assert "height: 144px" in rule
-    assert "image-rendering: pixelated" in rule
-
-
-def test_the_plate_is_legible_and_wraps_long_names():
-    rule = css_rule_for(".plate")
-
-    assert "background: #1f2937" in rule
-    assert "color: #ffffff" in rule
-    assert "overflow-wrap: anywhere" in rule
-    assert "min-height" in rule
-    assert contrast_ratio("#ffffff", "#1f2937") >= 7
-
-
-def test_every_image_the_css_uses_is_a_local_png_that_exists():
+def test_the_css_has_no_scenery_and_no_image():
     css = read_web_file("screen.css")
 
-    urls = re.findall(r"url\(([^)]*)\)", css)
+    for word in ["url(", "background-image", "image-rendering", "@import"]:
+        assert word not in css, word
 
-    assert urls, "o css não usa nenhuma imagem"
-    for url in urls:
-        match = re.fullmatch(r'"img/([a-z_]+\.png)"', url)
-        assert match, f"url fora do padrão: {url}"
-        assert (WEB_DIR / "img" / match.group(1)).is_file(), url
-    assert "data:" not in css
+
+def test_the_page_shows_no_scenery_no_characters_and_no_pixel_art_words():
+    for path in web_text_files():
+        text = path.read_text().lower()
+        for word in ["skyline", "building", "lot", "plate", "pixel"]:
+            assert not re.search(rf"\b{word}\b", text), f"{word} em {path.name}"
 
 
 def test_nothing_in_the_page_moves_or_makes_sound():
@@ -270,44 +332,266 @@ def test_nothing_in_the_page_moves_or_makes_sound():
             assert word not in text, f"{word} em {path.name}"
 
 
+def test_the_sheet_and_the_badge_are_legible_and_wrap_long_names():
+    sheet = css_rule_for(".sheet")
+    badge = css_rule_for(".badge")
+
+    assert "overflow-wrap: anywhere" in sheet
+    assert "min-height" in sheet
+    paper = declared(sheet, "background")
+    assert contrast_ratio(declared(sheet, "color"), paper) >= MIN_TEXT_CONTRAST
+    assert contrast_ratio(declared(badge, "color"), paper) >= MIN_TEXT_CONTRAST
+
+
+def hex_to_lab(color):
+    def linear(value):
+        value /= 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = (linear(int(color[i : i + 2], 16)) for i in (1, 3, 5))
+    x = (0.4124 * red + 0.3576 * green + 0.1805 * blue) / 0.95047
+    y = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    z = (0.0193 * red + 0.1192 * green + 0.9505 * blue) / 1.08883
+
+    def curve(t):
+        return t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
+
+    return (116 * curve(y) - 16, 500 * (curve(x) - curve(y)), 200 * (curve(y) - curve(z)))
+
+
+def palette():
+    return [
+        declared(css_rule_for(f'.folder[data-color="{index}"]'), "--folder")
+        for index in range(PALETTE_SIZE)
+    ]
+
+
+def test_the_palette_size_in_the_script_is_the_number_of_colors_in_the_css():
+    declared_size = re.search(r"export const PALETTE_SIZE = (\d+);", read_web_file("state.js"))
+
+    assert declared_size is not None
+    assert int(declared_size.group(1)) == PALETTE_SIZE == len(palette())
+
+
+def test_the_palette_has_12_colors_that_stand_out_from_the_page_and_from_each_other():
+    colors = palette()
+    page = declared(css_rule_for("body"), "background")
+
+    assert len(set(colors)) == PALETTE_SIZE
+    assert not re.search(r'\.folder\[data-color="12"\]', read_web_file("screen.css"))
+    for color in colors:
+        assert contrast_ratio(color, page) >= MIN_PALETTE_CONTRAST, color
+    for first, second in combinations(colors, 2):
+        distance = (
+            sum((a - b) ** 2 for a, b in zip(hex_to_lab(first), hex_to_lab(second), strict=True))
+            ** 0.5
+        )
+        assert distance >= MIN_COLOR_DISTANCE, (first, second, distance)
+
+
+def test_the_badge_is_the_same_for_every_folder_color():
+    css = read_web_file("screen.css")
+
+    rules = re.findall(r"(?m)^([^{}\n]*\[data-color=[^{}]*)\{([^}]*)\}", css)
+    assert len(rules) == PALETTE_SIZE
+    for selector, body in rules:
+        # a cor do projeto só define a variável do corpo e da aba, e nada do selo nem da folha
+        assert selector.strip().endswith("]"), selector
+        assert re.findall(r"([-\w]+):", body) == ["--folder"], selector
+
+
+def test_the_folder_color_never_depends_on_the_state():
+    css = read_web_file("screen.css")
+
+    for selector, body in re.findall(r"(?m)^([^{}\n]*\[data-state=[^{}]*)\{([^}]*)\}", css):
+        assert "--folder" not in body, selector
+        if selector.strip().endswith("]"):
+            assert "background" not in body, selector
+
+
+def px(value):
+    if value.endswith("rem"):
+        return float(value.removesuffix("rem")) * 16
+    return float(value.removesuffix("px"))
+
+
+def test_the_waiting_folder_keeps_the_same_size_as_the_others():
+    # a borda de quem espera é mais grossa, então o padding encolhe o mesmo tanto: a caixa de dentro
+    # (e com ela a altura da linha e a quebra do nome) fica igual, e nenhuma pasta muda de lugar
+    base = css_rule_for(".folder")
+    waiting = css_rule_for('.folder[data-state="waiting"]')
+    extra = px(declared(waiting, "border-width")) - px(declared(base, "border").split()[0])
+    padding = declared(waiting, "padding")
+
+    assert extra > 0
+    assert padding == f"calc({declared(base, 'padding')} - {extra:g}px)"
+
+
+def test_the_waiting_folder_is_highlighted_without_using_color_alone_or_motion():
+    base = css_rule_for(".folder")
+    folder = css_rule_for('.folder[data-state="waiting"]')
+    badge = css_rule_for('.folder[data-state="waiting"] .badge')
+
+    assert declared(base, "border").startswith("1px solid")
+    assert declared(folder, "border-width") == "4px"
+    assert contrast_ratio(declared(badge, "color"), declared(badge, "background")) >= (
+        MIN_TEXT_CONTRAST
+    )
+    assert declared(badge, "background") != declared(css_rule_for(".badge"), "background")
+    for word in ["animation", "transition"]:
+        assert word not in folder + badge
+
+
+def test_every_folder_can_be_reached_by_the_keyboard():
+    html = read_web_file("index.html")
+
+    assert re.search(r'<li class="folder" tabindex="0">', html)
+    for path in web_text_files():
+        assert not re.search(r'tabindex="[1-9]', path.read_text()), path.name
+
+
+def test_the_folder_has_a_visible_focus_ring_apart_from_the_waiting_border():
+    ring = css_rule_for(".folder:focus-visible")
+
+    assert declared(ring, "outline") == "3px solid #2563eb"
+    assert declared(ring, "outline-offset") == "4px"
+    assert "border" not in ring.replace("outline", "")
+
+
+def test_the_focus_ring_still_shows_with_a_lost_connection():
+    # a regra de desatualizado também usa outline e é mais específica: sem esta, o foco sumiria
+    ring = css_rule_for('body[data-connection="lost"] .folder:focus-visible')
+
+    assert declared(ring, "outline") == "3px solid #2563eb"
+
+
+def test_the_main_script_never_recreates_a_folder_that_only_changed_state():
+    main = read_web_file("main.js")
+
+    assert main.count("createFolder(") == 2
+    assert re.search(
+        r"for \(const project of plan\.create\) \{\s*const folder = createFolder\(", main
+    )
+    assert re.search(r"for \(const project of plan\.update\) \{\s*showState\(", main)
+
+
+def test_the_folder_is_readable_by_a_screen_reader():
+    html = read_web_file("index.html")
+    template = html[html.index("<template") : html.index("</template>")]
+
+    assert template.count('aria-hidden="true"') == 1
+    assert '<svg class="icon" aria-hidden="true" focusable="false">' in template
+    assert template.index("folder-name") < template.index("badge-label")
+    assert 'role="alert"' in html
+
+
+# o cabeçalho (título e uma ou duas linhas de contagem) não vem do css, então é uma medida assumida,
+# conferida no navegador na verificação do quickstart (passo 4)
+HEADER_AND_COUNTS_REM = 8
+
+
+def test_the_folder_sizes_in_the_css_estimate_that_twelve_fit_in_1280_by_720():
+    grid = css_rule_for("#folders")
+    column = float(
+        re.search(r"minmax\(([\d.]+)rem", declared(grid, "grid-template-columns")).group(1)
+    )
+    row_gap, column_gap = (float(v.removesuffix("rem")) for v in declared(grid, "gap").split())
+    padding = float(declared(css_rule_for("body"), "padding").removesuffix("rem"))
+    top = float(declared(grid, "padding").split()[0].removesuffix("rem"))
+    folder = css_rule_for(".folder")
+    sheet_height = float(declared(css_rule_for(".sheet"), "min-height").removesuffix("rem"))
+    # a folha mínima, o padding dos dois lados e a borda de 4 px de quem espera, a mais grossa
+    folder_height = sheet_height + 2 * float(declared(folder, "padding").removesuffix("rem"))
+    folder_height += (
+        2 * px(declared(css_rule_for('.folder[data-state="waiting"]'), "border-width")) / 16
+    )
+    # com uma linha de nome a mais (quebra de nome longo) a folha cresce cerca de uma linha
+    folder_height += 1.25
+
+    width = 1280 / 16 - 2 * padding
+    columns = int((width + column_gap) // (column + column_gap))
+    rows = -(-12 // columns)
+    height = 2 * padding + HEADER_AND_COUNTS_REM + top + rows * folder_height + (rows - 1) * row_gap
+
+    assert columns >= 4, columns
+    assert height <= 720 / 16, (columns, rows, height)
+    assert float(declared(css_rule_for(".sheet"), "min-height").removesuffix("rem")) >= 4
+
+
+def test_the_folders_reorganize_in_a_narrow_window():
+    columns = declared(css_rule_for("#folders"), "grid-template-columns")
+    column = float(re.search(r"minmax\(([\d.]+)rem", columns).group(1))
+    padding = float(declared(css_rule_for("body"), "padding").removesuffix("rem"))
+
+    assert "auto-fill" in columns
+    assert (column + 2 * padding) * 16 <= 320
+
+
 def test_the_main_script_builds_the_structure_of_the_contract():
     main = read_web_file("main.js")
 
-    assert 'getElementById("city")' in main
+    assert 'getElementById("folders")' in main
+    assert 'getElementById("folder-template")' in main
     assert "blocks" not in main
     for piece in [
-        '"building"',
-        '"lot"',
-        '"art art-state"',
-        '"art art-stale"',
-        '"plate"',
-        '"building-name"',
-        '"building-label"',
-        '"stale-tag"',
-        "aria-hidden",
+        '"data-name"',
+        '"data-state"',
+        '".folder-name"',
+        '".badge-label"',
+        'getElementById("counts")',
+        '".count-number"',
+        '"data-color"',
+        "loadSavedColors",
+        "saveColors",
     ]:
         assert piece in main, piece
 
 
-def test_the_stale_art_has_its_own_image_that_exists_and_is_not_a_state_image():
-    rule = css_rule_for(".art-stale")
-
-    assert 'background-image: url("img/stale.png")' in rule
-    assert (WEB_DIR / "img" / "stale.png").is_file()
-    for state in STATES_WITH_ART:
-        assert "stale.png" not in css_rule_for(f'[data-state="{state}"] .art-state')
+def symbol_ids():
+    return [f"icon-{state}" for state in STATES]
 
 
-def test_with_a_lost_connection_the_stale_art_replaces_the_state_art():
-    assert "visibility: hidden" in css_rule_for(".art-stale")
-    assert "visibility: visible" in css_rule_for('body[data-connection="lost"] .art-stale')
-    assert "visibility: hidden" in css_rule_for('body[data-connection="lost"] .art-state')
+def icon_grids():
+    html = read_web_file("index.html")
+    return {state: rasterize_symbol(html, f"icon-{state}") for state in STATES}
 
 
-def test_the_hidden_art_layer_is_never_display_none_so_the_image_is_already_loaded():
-    # com o servidor fora do ar a imagem de desatualizado não poderia mais ser baixada
-    css = read_web_file("screen.css")
-    for selector in [".art", ".art-state", ".art-stale"]:
-        assert "display: none" not in css_rule_for(selector), selector
-    for match in re.finditer(r"([^{}]*\.art[^{}]*)\{([^}]*)\}", css):
-        assert "display: none" not in match.group(2), match.group(1).strip()
+def test_each_state_has_its_own_icon_symbol_in_the_sprite():
+    html = read_web_file("index.html")
+    main = read_web_file("main.js")
+
+    for symbol_id in symbol_ids():
+        assert f'<symbol id="{symbol_id}"' in html, symbol_id
+    assert "#icon-" in main
+
+
+def test_the_icons_are_inline_in_the_page_so_they_are_loaded_before_the_connection_drops():
+    # com o servidor fora do ar não dá para baixar nada: todo <use> aponta para dentro da página
+    html = read_web_file("index.html")
+
+    uses = re.findall(r"<use\b[^>]*>", html)
+    assert uses
+    for use in uses:
+        assert re.search(r'\bhref="#icon-[a-z_]+"', use), use
+        assert "xlink" not in use, use
+    assert 'setAttribute("href", `#icon-' in read_web_file("main.js")
+
+
+@pytest.mark.parametrize(("first", "second"), list(combinations(STATES, 2)))
+def test_each_pair_of_icons_is_told_apart_by_silhouette(first, second):
+    grids = icon_grids()
+
+    assert silhouette_difference(grids[first], grids[second]) >= MIN_DIFFERENT_SHARE
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_the_icons_are_silhouettes_of_one_color_that_fill_a_quarter_of_the_frame(state):
+    html = read_web_file("index.html")
+    sprite = html[html.index("<symbol") : html.rindex("</symbol>")]
+    grid = icon_grids()[state]
+    filled = sum(cell for row in grid for cell in row) / (len(grid) * len(grid[0]))
+
+    assert filled >= MIN_FILLED_SHARE
+    assert not re.search(r"#[0-9a-fA-F]{3,6}", sprite)
+    for value in re.findall(r'\b(?:fill|stroke)="([^"]*)"', sprite):
+        assert value in {"none", "currentColor"}, value

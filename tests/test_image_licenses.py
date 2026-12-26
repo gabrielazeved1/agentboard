@@ -1,12 +1,11 @@
 import tomllib
 from pathlib import Path
 
-from test_city_images import EXPECTED_IMAGES
-
 REPO = Path(__file__).parent.parent
 REGISTRY = REPO / "images-licenses.toml"
 WEB_DIR = REPO / "src" / "cidadolandia" / "web"
 IMAGES_DIR = WEB_DIR / "img"
+IMAGE_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
 
 ALLOWED_LICENSES = {"MIT", "CC0-1.0"}
 REQUIRED_FIELDS = ["file", "author", "source", "license"]
@@ -132,9 +131,9 @@ def test_an_image_outside_web_img_is_reported(tmp_path):
     ]
 
 
-def test_the_repository_registry_lists_exactly_the_expected_images_under_cc0():
-    records = tomllib.loads(REGISTRY.read_text())["image"]
+def test_the_repository_registry_is_empty_because_the_screen_uses_no_image_file():
+    registry = tomllib.loads(REGISTRY.read_text())
+    images = [path for path in WEB_DIR.rglob("*") if path.suffix.lower() in IMAGE_SUFFIXES]
 
-    assert sorted(record["file"] for record in records) == sorted(EXPECTED_IMAGES)
-    # a arte é CC0 por decisão do mantenedor (research.md, item 7): trocar exige mudar este teste
-    assert {record["license"] for record in records} == {"CC0-1.0"}
+    assert registry.get("image", []) == []
+    assert images == []

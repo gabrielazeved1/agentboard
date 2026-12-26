@@ -1,9 +1,9 @@
-/* medidas, cores e desenhos da cidade: specs/003-pixel-art-city/contracts/city-screen.md */
+/* medidas, cores e estrutura da tela de pastas: specs/004-tela-pastas/contracts/folder-screen.md */
+/* !important: #counts e .count definem display, e sem ele o atributo hidden perderia */
 [hidden] {
-  display: none;
+  display: none !important;
 }
 
-/* o céu, com o horizonte repetido no rodapé e fixo na janela, então uma cidade de um prédio só tem cenário */
 body {
   margin: 0;
   padding: 1.5rem;
@@ -11,103 +11,36 @@ body {
   box-sizing: border-box;
   font-family: system-ui, sans-serif;
   font-size: 1rem;
-  color: #1f2937;
-  background: #bfdbfe url("img/skyline.png") repeat-x left bottom fixed;
-  background-size: auto 96px;
-  image-rendering: pixelated;
+  color: #111827;
+  background: #f3f4f6;
 }
 
 h1 {
-  margin: 0 0 1rem;
+  margin: 0 0 0.75rem;
 }
 
-#city {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
-  gap: 1.5rem 0;
-  margin: 0;
-  padding: 0 0 7rem;
+/* a contagem por estado: a soma dos números é o total de pastas */
+#counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
   list-style: none;
 }
 
-.building {
-  display: flex;
-  flex-direction: column;
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid #111827;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
 }
 
-/* a calçada ocupa a largura toda da célula, então as células da mesma linha formam uma rua só */
-.lot {
-  display: grid;
-  justify-items: center;
-  height: 144px;
-  background: url("img/ground.png") repeat-x left bottom;
-  background-size: 144px 24px;
-  image-rendering: pixelated;
-}
-
-/* as duas camadas ocupam o mesmo lugar: o css mostra uma e esconde a outra */
-.art {
-  grid-area: 1 / 1;
-  width: 144px;
-  height: 144px;
-  background-repeat: no-repeat;
-  background-size: 144px 144px;
-  image-rendering: pixelated;
-}
-
-[data-state="working"] .art-state {
-  background-image: url("img/working.png");
-}
-
-[data-state="waiting"] .art-state {
-  background-image: url("img/waiting.png");
-}
-
-[data-state="stopped"] .art-state {
-  background-image: url("img/stopped.png");
-}
-
-[data-state="no_signal"] .art-state {
-  background-image: url("img/no_signal.png");
-}
-
-[data-state="unknown"] .art-state {
-  background-image: url("img/unknown.png");
-}
-
-/* a camada que não aparece usa visibility e nunca display: o navegador já baixou a imagem de
-   desatualizado, que com o servidor fora do ar não poderia mais ser pedida */
-.art-stale {
-  background-image: url("img/stale.png");
-  visibility: hidden;
-}
-
-body[data-connection="lost"] .art-state {
-  visibility: hidden;
-}
-
-body[data-connection="lost"] .art-stale {
-  visibility: visible;
-}
-
-/* tamanho mínimo fixo: um nome longo quebra dentro da placa, sem empurrar os outros prédios */
-.plate {
-  box-sizing: border-box;
-  align-self: center;
-  width: 144px;
-  min-height: 4.5rem;
-  padding: 0.5rem 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  background: #1f2937;
-  color: #ffffff;
-  border: 2px solid #1f2937;
-  border-radius: 0.25rem;
-  overflow-wrap: anywhere;
-}
-
-.building-name {
+.count-number {
   font-weight: 700;
 }
 
@@ -115,6 +48,7 @@ body[data-connection="lost"] .art-stale {
 #connection-banner {
   position: sticky;
   top: 0;
+  z-index: 1;
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
@@ -123,9 +57,162 @@ body[data-connection="lost"] .art-stale {
   color: #ffffff;
 }
 
-/* a placa desatualizada ganha contorno tracejado, que nenhum estado tem */
-body[data-connection="lost"] .plate {
-  border: 2px dashed #e5e7eb;
+#folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 1.75rem 1.25rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  list-style: none;
+}
+
+/* o sprite só guarda os desenhos dos ícones: fora do fluxo, para não deixar uma linha vazia acima do título */
+.sprite {
+  position: absolute;
+}
+
+/* a cor do projeto pinta só o corpo e a aba: o nome e o selo ficam na folha branca */
+.folder {
+  --folder: #6b7280;
+  position: relative;
+  box-sizing: border-box;
+  padding: 0.5rem;
+  border: 1px solid #111827;
+  border-radius: 0 0.5rem 0.5rem 0.5rem;
+  background: var(--folder);
+}
+
+/* o anel de foco fica fora da pasta, afastado, para não se confundir com a borda grossa de quem espera */
+.folder:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 4px;
+}
+
+/* as 12 cores dos projetos: a ordem é a do índice que a tela guarda, então mudar uma muda a cor de quem a usa */
+.folder[data-color="0"] {
+  --folder: #b91c1c;
+}
+
+.folder[data-color="1"] {
+  --folder: #c2410c;
+}
+
+.folder[data-color="2"] {
+  --folder: #a16207;
+}
+
+.folder[data-color="3"] {
+  --folder: #4d7c0f;
+}
+
+.folder[data-color="4"] {
+  --folder: #15803d;
+}
+
+.folder[data-color="5"] {
+  --folder: #0f766e;
+}
+
+.folder[data-color="6"] {
+  --folder: #0e7490;
+}
+
+.folder[data-color="7"] {
+  --folder: #1d4ed8;
+}
+
+.folder[data-color="8"] {
+  --folder: #4338ca;
+}
+
+.folder[data-color="9"] {
+  --folder: #7e22ce;
+}
+
+.folder[data-color="10"] {
+  --folder: #a21caf;
+}
+
+.folder[data-color="11"] {
+  --folder: #be185d;
+}
+
+.folder::before {
+  content: "";
+  position: absolute;
+  top: -0.75rem;
+  left: -1px;
+  width: 5rem;
+  height: 0.75rem;
+  border: 1px solid #111827;
+  border-bottom: none;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: var(--folder);
+}
+
+/* altura mínima fixa: um nome longo quebra dentro da folha, sem empurrar as outras pastas */
+.sheet {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-height: 5.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.25rem;
+  background: #ffffff;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+
+.folder-name {
+  font-weight: 700;
+}
+
+.badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid #111827;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+}
+
+.icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+
+/* quem espera por você se destaca pela borda grossa e pelo selo escuro: sem cor, sem movimento, no mesmo lugar.
+   o padding encolhe o tanto que a borda engrossa (3px), para a pasta não ficar maior que as outras */
+.folder[data-state="waiting"] {
+  border-width: 4px;
+  padding: calc(0.5rem - 3px);
+}
+
+.folder[data-state="waiting"] .badge {
+  background: #111827;
+  color: #ffffff;
+}
+
+/* com a conexão perdida a pasta ganha contorno tracejado, que nenhum estado tem */
+body[data-connection="lost"] .folder {
+  border-style: dashed;
+  border-color: #e5e7eb;
+  outline: 2px dashed #6b7280;
+}
+
+body[data-connection="lost"] #counts {
+  outline: 2px dashed #6b7280;
+  outline-offset: 4px;
+}
+
+body[data-connection="lost"] .folder:focus-visible {
+  outline: 3px solid #2563eb;
 }
 
 .stale-tag {

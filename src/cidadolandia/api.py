@@ -1,17 +1,20 @@
 import asyncio
 import contextlib
+from pathlib import Path
 
 from fastapi import FastAPI, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.staticfiles import StaticFiles
 
 from cidadolandia.display import run_display, write_to_terminal
 from cidadolandia.projects import find_project
 from cidadolandia.snapshot import build_snapshot
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+WEB_DIR = Path(__file__).parent / "web"
 
 # a página só carrega o que vem do próprio servidor
 SECURITY_HEADERS = {
@@ -71,5 +74,8 @@ def create_app(config, tracker, write=write_to_terminal):
         return JSONResponse(
             build_snapshot(tracker.project_states()), headers={"Cache-Control": "no-store"}
         )
+
+    # por último: as rotas acima têm prioridade sobre os arquivos da página
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
 
     return app

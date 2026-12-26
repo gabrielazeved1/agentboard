@@ -11,6 +11,7 @@ from cidadolandia.viewer import open_viewer
 NO_STORE = {"Cache-Control": "no-store"}
 BEARER_PREFIX = "bearer "
 FIRST_MESSAGE_SECONDS = 5
+CHECK_SECONDS = 2
 FIRST_MESSAGE_MAX_BYTES = 1024
 OPEN_FIELDS = {"type", "token", "project", "session"}
 CLOSE_NORMAL = 1000
@@ -84,7 +85,14 @@ async def send_the_screen(websocket, viewer):
         await websocket.send_bytes(chunk)
 
 
-def add_terminal_routes(app, config, access, tmux, first_message_seconds=FIRST_MESSAGE_SECONDS):
+def add_terminal_routes(
+    app,
+    config,
+    access,
+    tmux,
+    first_message_seconds=FIRST_MESSAGE_SECONDS,
+    check_seconds=CHECK_SECONDS,
+):
     @app.get("/terminals/status")
     async def read_terminals_status():
         return JSONResponse({"enabled": access.enabled}, headers=NO_STORE)
@@ -129,34 +137,83 @@ def add_terminal_routes(app, config, access, tmux, first_message_seconds=FIRST_M
             await websocket.close(code=CLOSE_NOT_FOUND)
             return
         lines = await tmux.status_lines(chosen.name)
-        await serve_viewer(websocket, tmux, chosen, chosen.rows + lines)
+        watch = SessionWatch(tmux, config, fields["project"], chosen.name, check_seconds)
+        await serve_viewer(websocket, tmux, watch, (chosen.columns, chosen.rows + lines))
 
 
-async def serve_viewer(websocket, tmux, session, rows):
+# relê a sessão aberta de tempos em tempos. uma consulta por vez: a próxima só começa depois de
+# esta acabar e de esperar o intervalo
+class SessionWatch:
+    def __init__(self, tmux, config, project, name, seconds):
+        self.tmux = tmux
+        self.config = config
+        self.project = project
+        self.name = name
+        self.seconds = seconds
+
+    async def read_size(self):
+        listing = await self.tmux.list_sessions()
+        sessions = sessions_of_project(self.config.projects, self.project, listing.sessions)
+        session = next((s for s in sessions if s.name == self.name), None)
+        if session is None:
+            return None
+        return session.columns, session.rows + await self.tmux.status_lines(self.name)
+
+    # None quando a sessão acabou, ou o tamanho novo. uma consulta que falha ou demora parece uma
+    # lista vazia, então só dá a sessão por encerrada depois de duas leituras seguidas sem ela
+    async def wait_for_a_change(self, size):
+        while True:
+            await asyncio.sleep(self.seconds)
+            found = await self.read_size() or await self.read_size()
+            if found != size:
+                return found
+
+
+async def serve_viewer(websocket, tmux, watch, size):
+    message_kind = "ready"
     try:
-        async with open_viewer(tmux.executable, session.name, session.columns, rows) as viewer:
-            ready = {"type": "ready", "columns": session.columns, "rows": rows}
-            await websocket.send_text(json.dumps(ready))
-            await keep_streaming(websocket, viewer)
+        while size is not None:
+            async with open_viewer(tmux.executable, watch.name, *size) as viewer:
+                columns, rows = size
+                await websocket.send_text(
+                    json.dumps({"type": message_kind, "columns": columns, "rows": rows})
+                )
+                message_kind = "resize"
+                size = await keep_streaming(websocket, viewer, watch, size)
     except OSError:
         await close_quietly(websocket, CLOSE_TMUX_FAILED)
 
 
-# quem acabar primeiro encerra o outro: o cliente do tmux (a sessão acabou) ou o navegador
-async def keep_streaming(websocket, viewer):
+# quem acabar primeiro encerra os outros: o cliente do tmux (a sessão acabou), o navegador, ou a
+# conferência (a sessão sumiu ou mudou de tamanho). devolve o tamanho novo se o cliente precisa
+# recomeçar, ou None quando a conexão acabou
+async def keep_streaming(websocket, viewer, watch, size):
     screen = asyncio.create_task(send_the_screen(websocket, viewer))
     leaving = asyncio.create_task(browser_spoke(websocket))
+    change = asyncio.create_task(watch.wait_for_a_change(size))
+    tasks = (screen, leaving, change)
     try:
-        done, _ = await asyncio.wait({screen, leaving}, return_when=asyncio.FIRST_COMPLETED)
+        done, _ = await asyncio.wait(set(tasks), return_when=asyncio.FIRST_COMPLETED)
     finally:
-        for task in (screen, leaving):
+        for task in tasks:
             task.cancel()
-        await asyncio.gather(screen, leaving, return_exceptions=True)
-    if screen in done and screen.exception() is None:
-        await websocket.send_text(json.dumps({"type": "ended"}))
-        await close_quietly(websocket, CLOSE_NORMAL)
+        await asyncio.gather(*tasks, return_exceptions=True)
+    if change in done:
+        # um erro na conferência é um defeito e sobe, em vez de deixar a conexão aberta e parada
+        new_size = change.result()
+        if new_size is not None:
+            return new_size
+        await end_the_session(websocket)
+    elif screen in done and screen.exception() is None:
+        await end_the_session(websocket)
     elif leaving in done and leaving.result():
         await close_quietly(websocket, CLOSE_POLICY)
+    return None
+
+
+async def end_the_session(websocket):
+    await websocket.send_text(json.dumps({"type": "ended"}))
+    await close_quietly(websocket, CLOSE_NORMAL)
 
 
 # o navegador pode já ter ido embora: fechar de novo não é erro

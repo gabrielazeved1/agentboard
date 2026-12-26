@@ -20,3 +20,31 @@ author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
 source = "desenho original feito para este projeto, grade em art/skyline.txt"
 license = "CC0-1.0"
 notes = "feito com apoio de ia"
+
+[[image]]
+file = "working.png"
+author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
+source = "desenho original feito para este projeto, grade em art/working.txt"
+license = "CC0-1.0"
+notes = "feito com apoio de ia"
+
+[[image]]
+file = "waiting.png"
+author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
+source = "desenho original feito para este projeto, grade em art/waiting.txt"
+license = "CC0-1.0"
+notes = "feito com apoio de ia"
+
+[[image]]
+file = "no_signal.png"
+author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
+source = "desenho original feito para este projeto, grade em art/no_signal.txt"
+license = "CC0-1.0"
+notes = "feito com apoio de ia"
+
+[[image]]
+file = "unknown.png"
+author = "Claude (Anthropic), a pedido de Gabriel Azevedo"
+source = "desenho original feito para este projeto, grade em art/unknown.txt"
+license = "CC0-1.0"
+notes = "feito com apoio de ia"

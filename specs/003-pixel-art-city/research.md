@@ -185,3 +185,33 @@
   imagem provisória que depois muda de tamanho ou de forma.
 - **Alternativa descartada**: PNGs provisórios para a página andar em paralelo. Só faria sentido se a arte fosse
   de outra pessoa e demorasse.
+
+## 13. Verificação no navegador feita durante a implementação (Firefox sem janela)
+
+Feita por mim, com capturas de tela olhadas ampliadas, antes da verificação manual com você (tarefa T043):
+
+1. **Cena**: céu, horizonte repetido no rodapé, prédios sobre a calçada e placas com nome e estado. A primeira
+   captura saiu sem os desenhos porque foi tirada antes de as imagens carregarem (os prédios só nascem depois da
+   primeira resposta do `/state`). Com a captura atrasada por uma imagem lenta, os desenhos aparecem. Não é um
+   defeito da página, mas confirma que há um instante, de milissegundos no mesmo computador, em que a placa
+   existe sem o desenho (FR-016 garante que a placa já basta).
+2. **Calçada**: com 48×16 ela parecia um muro atrás das casas. Com 48×8 (144×24 na tela) passou a parecer calçada, e o
+   contrato e os testes foram ajustados para 48×8.
+3. **Distinção em cinza**: o par `no_signal` e `stopped` reprovou (14%, limite 20%). Mudou-se o desenho (o prédio
+   de sem sinal ficou estreito e alto), e não o limite. Resultado final dos dez pares entre os cinco estados: de 22%
+   a 55%. Com a captura da página convertida para cinza, os cinco estados se distinguem só pelo desenho.
+4. **Estado desconhecido**: um servidor de teste devolvendo `inesperado` mostrou o prédio com "?" e o rótulo
+   `desconhecido`.
+5. **Nome longo**: um nome de 67 caracteres quebrou em linhas dentro da placa, sem empurrar os vizinhos.
+6. **Conexão perdida**: com a página aberta, o servidor de teste foi derrubado. Em poucos segundos apareceu a
+   faixa vermelha, todos os prédios trocaram para o desenho de andaime e lona, e as placas ganharam o contorno
+   tracejado e a palavra `desatualizado`. A imagem de desatualizado apareceu com o servidor fora do ar, então a
+   expectativa do item 4 (`visibility: hidden` já carrega a imagem) se confirmou no Firefox.
+7. **Pacote**: a roda construída de uma exportação limpa do repositório traz os cinco arquivos de `web/` e os oito
+   PNG de `web/img/`.
+8. **Rede**: as oito imagens saem com `200` e `image/png`, com os cabeçalhos de segurança. `Host` de fora dá `400`,
+   imagem inexistente dá `404`, `POST` dá `405`. O servidor escuta só em `127.0.0.1`, e o endereço da rede local
+   recusa a conexão.
+
+O que continua dependendo de você (tarefa T043): julgar a arte, conferir em cinza com o filtro do sistema, sem
+internet, com 20 projetos, janela estreita, imagem faltando e com o Claude Code de verdade.

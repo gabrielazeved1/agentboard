@@ -1,6 +1,7 @@
 import json
 import os
 import signal
+import subprocess
 import time
 from pathlib import Path
 
@@ -299,7 +300,25 @@ def process_is_gone(pid):
         os.kill(pid, 0)
     except ProcessLookupError:
         return True
-    return False
+    # o laço do TestClient fecha antes de recolher o filho morto: um zumbi já não está vivo
+    state = subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
+    ).stdout.strip()
+    return state.startswith("Z")
+
+
+def test_a_dead_child_nobody_collected_counts_as_gone_and_a_live_one_does_not():
+    dead = subprocess.Popen(["true"])
+    time.sleep(0.5)
+    alive = subprocess.Popen(["sleep", "30"])
+    try:
+        assert process_is_gone(dead.pid)
+        assert not process_is_gone(alive.pid)
+    finally:
+        alive.kill()
+        alive.wait()
+        dead.wait()
+    assert process_is_gone(dead.pid)
 
 
 def wait_until_gone(pid, seconds):

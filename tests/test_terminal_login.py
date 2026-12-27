@@ -260,3 +260,162 @@ def test_the_old_open_message_with_the_token_closes_with_4400(terminal_client, f
 
     assert frames.closed_with == 4400
     assert fake_tmux_scenario.attached() == []
+
+
+# --- o acesso continua seguro (história 2) ---
+
+
+@pytest.mark.parametrize("route", [ACCESS, SESSIONS])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "http://127.0.0.1:3000"},
+        {"Origin": "http://localhost:3000"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Sec-Fetch-Site": "cross-site"},
+    ],
+)
+def test_another_port_or_site_never_uses_the_access(terminal_client, route, headers):
+    response = terminal_client.get(route, headers=headers)
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "origem não permitida"}
+
+
+@pytest.mark.parametrize("route", [ACCESS, SESSIONS])
+@pytest.mark.parametrize("headers", [{}, {"Sec-Fetch-Site": "same-origin"}])
+def test_the_own_page_uses_the_access(terminal_client, route, headers):
+    assert terminal_client.get(route, headers=headers).status_code == 200
+
+
+def test_a_login_from_another_port_opens_nothing(signed_out_client):
+    response = log_in(signed_out_client, headers={"Origin": "http://127.0.0.1:3000"})
+
+    assert response.status_code == 403
+    assert "set-cookie" not in response.headers
+
+
+def test_a_form_of_another_site_cannot_log_in(signed_out_client):
+    response = signed_out_client.post(
+        LOGIN,
+        content=f"token={TERMINAL_TOKEN}",
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Origin": "https://exemplo.com",
+        },
+    )
+
+    assert response.status_code == 403
+    assert "set-cookie" not in response.headers
+
+
+@pytest.fixture
+def clocks():
+    return FakeClock(), FakeClock(start=1_800_000_000.0)
+
+
+@pytest.fixture
+def clocked_client(make_terminal_client, terminal_access, fake_tmux, clocks):
+    logins = Logins(clock=clocks[0], wall_clock=clocks[1])
+    return make_terminal_client(
+        terminal_access, Tmux(str(fake_tmux)), signed_in=False, logins=logins
+    )
+
+
+def wrong(client):
+    return log_in(client, json.dumps({"token": "errado"}))
+
+
+def test_five_wrong_tokens_in_a_minute_lock_the_login_for_a_minute(clocked_client, clocks):
+    for _ in range(4):
+        assert wrong(clocked_client).status_code == 401
+        clocks[0].advance(5)
+
+    locked = wrong(clocked_client)
+
+    assert locked.status_code == 429
+    assert locked.headers["retry-after"] == "60"
+    assert locked.headers["cache-control"] == "no-store"
+    assert locked.json() == {"detail": "muitas tentativas", "retry_after": 60}
+    assert "set-cookie" not in locked.headers
+
+
+def test_while_locked_the_right_token_is_refused_too(clocked_client, clocks):
+    for _ in range(5):
+        wrong(clocked_client)
+    clocks[0].advance(45)
+
+    during = log_in(clocked_client)
+    clocks[0].advance(15)
+    after = log_in(clocked_client)
+
+    assert during.status_code == 429
+    assert during.json() == {"detail": "muitas tentativas", "retry_after": 15}
+    assert during.headers["retry-after"] == "15"
+    assert "set-cookie" not in during.headers
+    assert after.status_code == 200
+
+
+def test_a_malformed_login_does_not_count_as_a_wrong_token(clocked_client):
+    for _ in range(4):
+        wrong(clocked_client)
+    for body in ["lixo", "{}", json.dumps({"token": 1})]:
+        assert log_in(clocked_client, body).status_code == 400
+
+    assert log_in(clocked_client).status_code == 200
+
+
+def test_the_lock_does_not_end_the_accesses_already_open(clocked_client):
+    sign_in(clocked_client)
+    stranger = TestClient(clocked_client.app, base_url="http://127.0.0.1")
+
+    for _ in range(5):
+        wrong(stranger)
+
+    assert clocked_client.get(ACCESS).status_code == 200
+    assert clocked_client.get(SESSIONS).status_code == 200
+
+
+def test_no_more_than_thirty_two_accesses_and_the_open_ones_go_on(clocked_client):
+    first = TestClient(clocked_client.app, base_url="http://127.0.0.1")
+    sign_in(first)
+    for _ in range(31):
+        sign_in(TestClient(clocked_client.app, base_url="http://127.0.0.1"))
+
+    full = log_in(TestClient(clocked_client.app, base_url="http://127.0.0.1"))
+
+    assert full.status_code == 503
+    assert full.json() == {"detail": "muitos acessos abertos"}
+    assert "set-cookie" not in full.headers
+    assert first.get(ACCESS).status_code == 200
+
+
+def test_no_answer_repeats_the_token_or_the_value_of_the_access(terminal_client, signed_out_client):
+    value = access_cookie(terminal_client)
+    answers = [
+        terminal_client.get(ACCESS),
+        terminal_client.get(SESSIONS),
+        terminal_client.get("/terminals/sessions?project=nao-existe"),
+        terminal_client.get(SESSIONS, headers={"Origin": "http://127.0.0.1:3000"}),
+        signed_out_client.get(ACCESS),
+        signed_out_client.get(SESSIONS, headers={"Authorization": f"Bearer {TERMINAL_TOKEN}"}),
+        log_in(signed_out_client, json.dumps({"token": f"{TERMINAL_TOKEN}x"})),
+        log_in(signed_out_client, json.dumps({"token": TERMINAL_TOKEN, "extra": value})),
+        log_in(signed_out_client, headers={"Content-Type": "text/plain"}),
+    ]
+
+    for answer in answers:
+        everything = answer.text + str(answer.headers)
+        assert value not in everything
+        assert TERMINAL_TOKEN not in everything
+
+
+def test_a_form_from_the_own_page_is_refused_with_415(signed_out_client):
+    response = signed_out_client.post(
+        LOGIN,
+        content=f"token={TERMINAL_TOKEN}",
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": LOCAL_ORIGIN},
+    )
+
+    assert response.status_code == 415
+    assert "set-cookie" not in response.headers

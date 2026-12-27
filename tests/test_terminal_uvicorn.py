@@ -101,6 +101,48 @@ def test_the_right_origin_and_a_good_first_message_get_ready(running_server):
     assert '"type":"ready"' in first.replace(" ", "")
 
 
+def test_the_login_answers_with_the_access_cookie_and_its_flags(running_server):
+    port = running_server
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/terminals/login",
+        data=json.dumps({"token": TOKEN}).encode(),
+        headers={"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"},
+        method="POST",
+    )
+
+    with urllib.request.urlopen(request, timeout=5) as response:
+        set_cookie = response.headers["Set-Cookie"]
+
+    assert set_cookie.startswith("agentboard_access=")
+    assert TOKEN not in set_cookie
+    for flag in ("HttpOnly", "Max-Age=28800", "Path=/terminals", "SameSite=strict"):
+        assert flag in set_cookie, flag
+
+
+def closing_code(port, cookie_headers, message):
+    with connect(
+        url_of(port),
+        origin=f"http://127.0.0.1:{port}",
+        open_timeout=5,
+        additional_headers=cookie_headers,
+    ) as websocket:
+        websocket.send(message)
+        with pytest.raises(ConnectionClosed) as closed:
+            websocket.recv(timeout=5)
+    return closed.value.rcvd.code
+
+
+def test_without_the_access_cookie_the_connection_closes_with_4401(running_server):
+    assert closing_code(running_server, {}, OPEN) == 4401
+
+
+def test_the_old_message_with_the_token_closes_with_4400_even_with_the_cookie(running_server):
+    port = running_server
+    old = json.dumps({"type": "open", "project": "api", "session": "api-dev", "token": TOKEN})
+
+    assert closing_code(port, {"Cookie": access_cookie_of(port)}, old) == 4400
+
+
 def test_a_wrong_origin_fails_the_handshake_with_403(running_server):
     with pytest.raises(InvalidStatus) as refused:
         connect(url_of(running_server), origin="https://exemplo.com", open_timeout=5)

@@ -306,10 +306,16 @@ def test_what_is_typed_and_the_token_never_reach_disk_logs_screen_or_frames(
 
     with caplog.at_level(logging.DEBUG):
         with TestClient(app, base_url="http://127.0.0.1") as client:
+            stranger = TestClient(app, base_url="http://127.0.0.1")
+            wrong = log_in_with(client, f"errado-{TYPED}")
             sign_in(client)
             cookie = access_cookie(client)
             type_through_every_failure(client, fake_tmux_scenario, frames_seen)
+            # outro navegador erra até travar, com o texto digitado no lugar do token
+            tries = [log_in_with(stranger, f"{TYPED}-{n}") for n in range(MAX_WRONG)]
+            tries.append(log_in_with(stranger, TERMINAL_TOKEN))
             answers = [client.get("/terminals/status").text, client.get("/state").text]
+            answers += [f"{r.text}\n{r.headers}" for r in [wrong, *tries]]
 
     printed = capsys.readouterr()
     after = files_under(tmp_path, cwd / "src", cwd / "tests")
@@ -344,6 +350,8 @@ def test_what_is_typed_and_the_token_never_reach_disk_logs_screen_or_frames(
         for secret in (TYPED, FAKE_PASSWORD, TERMINAL_TOKEN, cookie):
             assert secret.encode() not in content, f"{secret} em {path}"
     assert {path.name for path in cwd.iterdir()} == before_in_cwd
+    assert wrong.status_code == 401
+    assert tries[-1].status_code == 429
     assert {"type": "input_failed"} in frames_seen[1].texts
     assert all(
         set(text) == {"type"}

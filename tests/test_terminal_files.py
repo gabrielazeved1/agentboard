@@ -95,3 +95,30 @@ def test_the_terminal_page_only_has_the_token_form():
 def test_the_repository_has_no_node_project():
     assert not (ROOT / "package.json").exists()
     assert not (ROOT / "node_modules").exists()
+
+
+def test_the_terminal_page_has_the_keyboard_state_in_the_bar_and_a_hint_for_the_frame():
+    html = read_web_file("terminal.html")
+
+    keyboard_state = re.search(r'<span[^>]*id="keyboard-state"[^>]*>', html)
+    assert keyboard_state, "falta o #keyboard-state"
+    assert 'role="status"' in keyboard_state.group(0)
+    assert 'tabindex="-1"' in keyboard_state.group(0)
+    bar = html[html.index('id="terminal-bar"') : html.index("</header>")]
+    assert 'id="keyboard-state"' in bar
+    assert bar.index('id="terminal-state"') < bar.index('id="keyboard-state"')
+    hint = re.search(r'<p[^>]*id="embed-hint"[^>]*>', html)
+    assert hint, "falta o #embed-hint"
+    assert re.search(r"\bhidden\b", hint.group(0))
+    assert html.index("</header>") < html.index('id="embed-hint"')
+
+
+def test_the_terminal_page_still_has_no_box_or_button_to_write_commands():
+    html = read_web_file("terminal.html").lower()
+
+    for control in ["<textarea", "<select", "<a ", "<iframe"]:
+        assert control not in html, control
+    assert len(re.findall(r"<button\b", html)) == 1
+    assert len(re.findall(r"<input\b", html)) == 1
+    assert len(re.findall(r"<form\b", html)) == 1
+    assert "contenteditable" not in html

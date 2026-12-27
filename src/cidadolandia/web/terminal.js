@@ -6,6 +6,7 @@ import {
   stripToken,
   windowTitle,
 } from "./terminal-link.js";
+import { createKeyboardModel, keyboardText } from "./terminal-keyboard.js";
 import { openTerminalSocket, socketUrl } from "./terminal-socket.js";
 import { MESSAGES, parseTokenInput } from "./terminals.js";
 
@@ -23,6 +24,8 @@ const REFUSAL_MESSAGES = { 4403: MESSAGES.disabled, 4404: MESSAGES.sessionGone }
 
 const container = document.getElementById("terminal");
 const stateLabel = document.getElementById("terminal-state");
+const keyboardLabel = document.getElementById("keyboard-state");
+const embedHint = document.getElementById("embed-hint");
 const nameLabel = document.getElementById("terminal-name");
 const banner = document.getElementById("connection-banner");
 const message = document.getElementById("terminal-message");
@@ -36,10 +39,22 @@ let current = { project: null, session: null, state: "connecting" };
 let socket = null;
 let terminal = null;
 
+// diz onde o teclado vai: o texto e a marca no body vêm sempre do estado calculado pelo modelo
+function showKeyboardState() {
+  const state = keyboardModel.state();
+  keyboardLabel.textContent = keyboardText(state, current.project, current.session);
+  document.body.dataset.keyboard = state;
+  // no quadro ninguém digita: com o controle ligado ele só explica como chegar à tela cheia
+  embedHint.hidden = !(document.body.dataset.mode === "embed" && state === "unfocused");
+}
+
+const keyboardModel = createKeyboardModel(showKeyboardState);
+
 function setState(state) {
   current.state = state;
   document.body.dataset.state = state;
   stateLabel.textContent = STATE_TEXTS[state];
+  keyboardModel.setConnection(state);
   // na aba de tela cheia a queda também aparece como aviso. no quadro, quem avisa é a página principal
   banner.hidden = !(state === "stale" && document.body.dataset.mode === "full");
 }
@@ -104,6 +119,9 @@ function connect() {
     project: current.project,
     session: current.session,
     token,
+    // a tela cheia pede o controle, e o quadro da pasta só vê
+    mode: document.body.dataset.mode === "embed" ? "view" : "control",
+    onControl: (enabled) => keyboardModel.setControl(enabled ? "on" : "off"),
     onReady: createTerminal,
     onOutput: (bytes) => terminal?.write(bytes),
     onResize: (columns, rows) => {
@@ -131,10 +149,11 @@ function start(project, session) {
   if (token === null) {
     setState("needs-token");
     showTokenForm(false);
-    return;
+  } else {
+    setState("connecting");
+    connect();
   }
-  setState("connecting");
-  connect();
+  showKeyboardState();
 }
 
 form.addEventListener("submit", (event) => {

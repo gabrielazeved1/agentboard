@@ -16,7 +16,8 @@ export const MESSAGES = {
   noSession:
     "Este projeto não tem sessão do tmux. Para abrir uma, abra um terminal na pasta do projeto e rode: tmux new-session -s nome-da-sessão",
   tmuxOld: "A visualização precisa do tmux 3.2 ou mais novo.",
-  sessionGone: "Esta sessão do tmux não existe mais. Escolha outra ou reabra a pasta.",
+  sessionGone:
+    "Esta sessão do tmux não foi encontrada. Ela pode ter sido encerrada: escolha outra ou reabra a pasta.",
   refused: "O servidor recusou o pedido deste terminal. Recarregue a página.",
 };
 

@@ -349,3 +349,9 @@ body[data-connection="lost"] .stale-tag {
   border-style: dashed;
   font-style: italic;
 }
+
+/* sem conexão, o nome acessível de cada botão ganha ", desatualizada": o texto gerado conta para o
+   leitor de tela. o botão de sessão encerrada já diz que acabou */
+body[data-connection="lost"] #session-buttons button:not([data-state="ended"])::after {
+  content: ", desatualizada";
+}

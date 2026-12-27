@@ -881,3 +881,22 @@ def test_the_terminal_page_reacts_to_a_drop_a_refusal_and_a_refused_token():
     assert "onRefused" in script
     assert "banner.hidden" in script
     assert "terminal.reset()" in script and "terminal.resize(columns, rows)" in script
+
+
+def test_every_session_button_says_it_is_out_of_date_when_the_connection_is_lost():
+    css = read_web_file("screen.css")
+
+    rule = css_rule(
+        css,
+        'body[data-connection="lost"] #session-buttons button:not([data-state="ended"])::after',
+    )
+    assert 'content: ", desatualizada"' in rule
+
+
+def test_a_session_that_is_not_found_gets_its_own_message_in_portuguese():
+    script = read_web_file("terminal.js")
+    texts = read_web_file("terminals.js")
+
+    assert "4404: MESSAGES.sessionGone" in script
+    assert "4403: MESSAGES.disabled" in script
+    assert "Esta sessão do tmux não foi encontrada." in texts

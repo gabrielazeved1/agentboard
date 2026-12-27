@@ -99,6 +99,8 @@ com tmux de verdade prova, a verificação manual feita em 2026-12-26 com **tmux
 
 ### Não verificado
 
+- Em 2026-12-26 o dono do projeto rodou o roteiro do quickstart (ver ao vivo, trocar de sessão, tela cheia, só leitura, fechar sem derrubar, sessão encerrada) com o tmux real e relatou que tudo deu certo. O navegador usado e o teste só pelo teclado não foram informados, então seguem sem registro.
+
 - Chrome e Safari (só Firefox sem interface); a CSP da `terminal.html` e o xterm podem ter diferenças que só o console de cada um mostra.
 - Leitor de tela de verdade e uso só pelo teclado de verdade (a cobertura é por teste de código e pelo texto gerado).
 - Tmux 3.2 a 3.7 (só o 3.8a foi usado) e Linux.

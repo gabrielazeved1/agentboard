@@ -10,9 +10,12 @@ export function socketUrl(location) {
   return `ws://${location.host}${SOCKET_PATH}`;
 }
 
-// o estado do terminal na página. `ended` e `refused` são finais: nada os tira de lá
+const FINAL_STATES = new Set(["ended", "refused", "left"]);
+
+// o estado do terminal na página. `ended`, `refused` e `left` (a sessão saiu da pasta do projeto)
+// são finais: nada os tira de lá
 export function nextTerminalState(state, event) {
-  if (state === "ended" || state === "refused") {
+  if (FINAL_STATES.has(state)) {
     return state;
   }
   if (event === "ready") {
@@ -24,7 +27,7 @@ export function nextTerminalState(state, event) {
   if (event === "retry") {
     return state === "stale" ? "connecting" : state;
   }
-  if (event === "ended" || event === "refused") {
+  if (FINAL_STATES.has(event)) {
     return event;
   }
   return state;
@@ -58,6 +61,8 @@ export function openTerminalSocket({
   onTokenRejected,
   onRefused,
   onControl,
+  onLeft,
+  onInputFailed,
   setTimer = (callback, delay) => setTimeout(callback, delay),
   clearTimer = (timer) => clearTimeout(timer),
 }) {
@@ -82,8 +87,9 @@ export function openTerminalSocket({
     }
   }
 
+  // a sessão que saiu do projeto já terminou: o fechamento que vem depois não a dá por encerrada
   function finish() {
-    if (state !== "ended") {
+    if (state !== "ended" && state !== "left") {
       moveTo("ended");
       onEnded();
     }
@@ -141,6 +147,12 @@ export function openTerminalSocket({
       onResize(message.columns, message.rows);
     } else if (message.type === "ended") {
       finish();
+    } else if (message.type === "left") {
+      controlEnabled = false;
+      moveTo("left");
+      onLeft?.();
+    } else if (message.type === "input_failed") {
+      onInputFailed?.();
     }
   }
 

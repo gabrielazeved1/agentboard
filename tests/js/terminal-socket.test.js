@@ -677,3 +677,50 @@ test("each attempt still sends the open message only once", () => {
   assert.equal(sockets[0].sent.filter((m) => JSON.parse(m).type === "open").length, 1);
   assert.equal(sockets[1].sent.filter((m) => JSON.parse(m).type === "open").length, 1);
 });
+
+
+test("left moves to a final state, tells the page and is not ended afterwards", () => {
+  const timers = fakeTimers();
+  const left = [];
+  const { socket, events } = setup({ ...timers, mode: "control", onLeft: () => left.push(true) });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  socket().receiveText({ type: "left" });
+  socket().drop(1000);
+
+  assert.deepEqual(left, [true]);
+  assert.equal(events.state.at(-1), "left");
+  assert.deepEqual(events.ended, []);
+  assert.equal(timers.pending().length, 0);
+});
+
+test("left is final: no event takes the terminal out of it", () => {
+  for (const event of ["ready", "dropped", "retry", "ended", "refused", "left"]) {
+    assert.equal(nextTerminalState("left", event), "left", event);
+  }
+  assert.equal(nextTerminalState("live", "left"), "left");
+});
+
+test("input_failed tells the page and does not change the state", () => {
+  const failed = [];
+  const { socket, events } = setup({ mode: "control", onInputFailed: () => failed.push(true) });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+  const statesBefore = [...events.state];
+
+  socket().receiveText({ type: "input_failed" });
+
+  assert.deepEqual(failed, [true]);
+  assert.deepEqual(events.state, statesBefore);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("after left nothing can be sent", () => {
+  const { socket, handle } = typingSetup();
+
+  socket().receiveText({ type: "left" });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});

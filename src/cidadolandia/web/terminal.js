@@ -21,6 +21,7 @@ const STATE_TEXTS = {
   stale: "Desatualizado",
   ended: "Encerrada",
   refused: "Recusada",
+  left: "Fora do projeto",
   "needs-token": "Conectando…",
 };
 
@@ -68,7 +69,8 @@ const keyboardModel = createKeyboardModel(showKeyboardState);
 
 function setState(state) {
   current.state = state;
-  document.body.dataset.state = state;
+  // fora do projeto usa o mesmo contorno duplo de encerrada, com texto próprio
+  document.body.dataset.state = state === "left" ? "ended" : state;
   stateLabel.textContent = STATE_TEXTS[state];
   keyboardModel.setConnection(state);
   // na aba de tela cheia a queda também aparece como aviso. no quadro, quem avisa é a página principal
@@ -190,6 +192,7 @@ function connect() {
     // a tela cheia pede o controle, e o quadro da pasta só vê
     mode: document.body.dataset.mode === "embed" ? "view" : "control",
     onControl: applyControl,
+    onInputFailed: () => showKeyboardNotice("input-failed"),
     onReady: createTerminal,
     onOutput: (bytes) => terminal?.write(bytes),
     onResize: (columns, rows) => {

@@ -830,3 +830,48 @@ test("the keyboard only hears the terminal, its textarea and the container, so t
   assert.deepEqual(context.doc.listeners.map((l) => l.type), ["visibilitychange"]);
   assert.equal(context.terminal.dataListeners.length, 1);
 });
+
+
+test("a session that left the project sends nothing", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  context.model.setConnection("left");
+  context.terminal.emit("a");
+
+  assert.equal(context.model.state(), "left");
+  assert.deepEqual(context.sent, []);
+});
+
+test("nothing typed while offline goes out when the connection comes back", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+  context.model.setConnection("stale");
+  context.terminal.emit("na queda");
+  assert.equal(context.model.state(), "offline");
+
+  context.model.setConnection("live");
+  context.model.setControl("on");
+  context.terminal.textarea.dispatch("focus");
+  context.terminal.emit("depois");
+
+  assert.deepEqual(context.sent, ["depois"]);
+});
+
+test("nothing typed while the token is wrong goes out with the new token", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+  context.model.setConnection("needs-token");
+  assert.equal(context.model.state(), "waiting");
+  context.terminal.emit("sem token");
+  context.model.setConnection("refused");
+  assert.equal(context.model.state(), "waiting");
+  context.terminal.emit("recusado");
+
+  context.model.setConnection("live");
+  context.model.setControl("on");
+  context.terminal.textarea.dispatch("focus");
+  context.terminal.emit("com o token novo");
+
+  assert.deepEqual(context.sent, ["com o token novo"]);
+});

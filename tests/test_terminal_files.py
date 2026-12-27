@@ -221,3 +221,13 @@ def test_the_way_out_is_written_where_one_types():
     assert "Shift+Esc" in typing
     # sem foco, a dica de saída vai no nome acessível do terminal
     assert "Aperte Shift+Esc para sair." in script
+
+
+def test_a_session_out_of_the_project_has_its_own_text_and_the_ended_look():
+    script = read_web_file("terminal.js")
+
+    assert 'left: "Fora do projeto"' in script
+    # com a conexão em left a página põe data-state="ended": o contorno duplo vale para os dois
+    assert re.search(r'state === "left" \? "ended" : state', script)
+    body = declarations_for("terminal.css", 'body[data-state="ended"] #terminal')
+    assert "double" in body

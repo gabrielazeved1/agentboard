@@ -7,8 +7,9 @@ Os contratos estão em [contracts/](./contracts/) e as entidades em [data-model.
 
 - Python 3.12, Node 22.7 ou mais novo, o ambiente do projeto (`.venv`) e, **depois da sua aprovação**, `websockets` instalado
   (`.venv/bin/pip install -e ".[dev]"` já traz).
-- Para a parte manual: **tmux 3.2 ou mais novo** (`tmux -V`) e um navegador atual. Esta máquina de desenvolvimento não tem tmux,
-  então a parte manual é feita em quem for aprovar a feature.
+- Para a parte manual: **tmux 3.2 ou mais novo** (`tmux -V`) e um navegador atual. A parte manual já foi feita uma vez, com o tmux 3.8a e
+  o Firefox, contra o servidor real (a tabela está em [checklists/requirements.md](./checklists/requirements.md), seção `## Cobertura`).
+  Falta conferir Chrome, Safari, leitor de tela, uso só pelo teclado e um tmux entre 3.2 e 3.7.
 
 ## 1. Testes automáticos
 
@@ -100,4 +101,9 @@ Se algum falhar, ajusta-se o código, e não o contrato (as funções são peque
 - As 16 cores básicas seguem o tema do xterm, e não o do seu terminal. As de 256 e de 24 bits são idênticas.
 - Só o socket padrão do tmux (`-L` e `-S` ficam fora). O servidor remove `TMUX` do ambiente do cliente.
 - Um cliente anexado zera os alertas de atividade e campainha da janela atual e aparece em `list-clients`.
+- Enquanto um terminal está à vista, um `tmux send-keys` vindo de um processo **sem terminal** (script, cron) pode responder
+  `client is read-only`, porque o tmux usa o cliente anexado mais recente como alvo. Quem roda o comando num terminal próprio, ou com um
+  cliente normal anexado, não é afetado. Foi visto no tmux 3.8a.
+- Quando a sessão acaba, o tmux limpa a tela antes de sair. O servidor para de repassar bytes a partir daí, então a tela mantém o último
+  quadro desenhado, sem o `[exited]`.
 - O histórico do navegador pode guardar o endereço com `#token=` da primeira abertura. O token vale só até o servidor reiniciar.

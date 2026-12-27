@@ -1,8 +1,22 @@
+import asyncio
 import json
+import logging
+from pathlib import Path
 
 import pytest
+from conftest import FakeClock
 
-from cidadolandia.keyboard import parse_input_message, split_in_pieces
+from cidadolandia.keyboard import (
+    MAX_PENDING_CHARS,
+    KeyDelivery,
+    PendingFull,
+    parse_input_message,
+    send_literal,
+    split_in_pieces,
+)
+from cidadolandia.tmux import Tmux
+
+SOURCE = Path(__file__).parent.parent / "src" / "cidadolandia"
 
 LIMIT_CHARS = 20_100
 
@@ -92,3 +106,352 @@ def test_empty_text_has_no_pieces():
 def test_the_limit_can_be_given():
     assert split_in_pieces("abcdef", limit=4) == ["abcd", "ef"]
     assert split_in_pieces("aç🙂", limit=4) == ["aç", "🙂"]
+
+
+# --- send_literal: um argumento só, sem shell, sem exceção ---
+
+
+def send_keys_calls(scenario):
+    return [call["argv"] for call in scenario.calls() if "send-keys" in call["argv"]]
+
+
+def test_send_literal_calls_tmux_with_exactly_these_arguments(fake_tmux, fake_tmux_scenario):
+    delivered = asyncio.run(send_literal(Tmux(str(fake_tmux)), "api-dev", "ls\r"))
+
+    assert delivered is True
+    assert send_keys_calls(fake_tmux_scenario) == [
+        ["-u", "send-keys", "-t", "=api-dev:", "-l", "--", "ls\r"]
+    ]
+    assert fake_tmux_scenario.typed() == ["ls\r"]
+
+
+AWKWARD_TEXTS = [
+    "-n",
+    "-l -- Enter",
+    "Enter",
+    "C-c",
+    "kill-session",
+    "$(touch /tmp/x)",
+    "`id`",
+    "aspas \" e ' juntas",
+    "a;b && c | d > e",
+    "linha 1\nlinha 2\r",
+    "\x1b[A\x1b[B\x03",
+    "ação ñ 🙂",
+    "\\n \\x41",
+]
+
+
+@pytest.mark.parametrize("text", AWKWARD_TEXTS)
+def test_the_text_is_always_one_single_argument_equal_to_the_original(
+    fake_tmux, fake_tmux_scenario, text
+):
+    delivered = asyncio.run(send_literal(Tmux(str(fake_tmux)), "api-dev", text))
+
+    assert delivered is True
+    (argv,) = send_keys_calls(fake_tmux_scenario)
+    assert argv[-1] == text
+    assert argv[:-1] == ["-u", "send-keys", "-t", "=api-dev:", "-l", "--"]
+    assert fake_tmux_scenario.typed() == [text]
+
+
+def test_a_session_name_with_space_and_accent_is_one_argument(
+    fake_tmux, fake_tmux_scenario, api_dir
+):
+    fake_tmux_scenario.add_session("ação 1", api_dir)
+
+    delivered = asyncio.run(send_literal(Tmux(str(fake_tmux)), "ação 1", "oi"))
+
+    assert delivered is True
+    assert send_keys_calls(fake_tmux_scenario) == [
+        ["-u", "send-keys", "-t", "=ação 1:", "-l", "--", "oi"]
+    ]
+
+
+def test_a_session_that_does_not_exist_is_false_without_an_exception(fake_tmux, fake_tmux_scenario):
+    assert asyncio.run(send_literal(Tmux(str(fake_tmux)), "nao-existe", "oi")) is False
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_an_exit_code_other_than_zero_is_false(fake_tmux, fake_tmux_scenario):
+    fake_tmux_scenario.update(send_failure={"stderr": "falhou", "code": 1})
+
+    assert asyncio.run(send_literal(Tmux(str(fake_tmux)), "api-dev", "oi")) is False
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_a_tmux_that_takes_too_long_is_false_and_delivers_nothing(fake_tmux, fake_tmux_scenario):
+    fake_tmux_scenario.update(send_delay=3)
+
+    delivered = asyncio.run(send_literal(Tmux(str(fake_tmux), timeout=0.3), "api-dev", "oi"))
+
+    assert delivered is False
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_a_missing_tmux_is_false_without_an_exception(tmp_path):
+    assert asyncio.run(send_literal(Tmux(str(tmp_path / "nao-existe")), "api-dev", "oi")) is False
+
+
+# --- a fila de entrega: ordem, lotes, limite e conferência da sessão ---
+
+
+class StubTmux:
+    """um tmux que só anota o que recebeu e falha nas chamadas pedidas."""
+
+    def __init__(self, fail_on_calls=()):
+        self.fail_on_calls = set(fail_on_calls)
+        self.texts = []
+        self.calls = 0
+
+    async def run(self, *arguments):
+        self.calls += 1
+        if self.calls in self.fail_on_calls:
+            return 1, "", "stderr do falso"
+        self.texts.append(arguments[-1])
+        return 0, "", ""
+
+
+# o asyncio também escreve no registro de depuração: só o que é do teclado importa aqui
+def keyboard_log(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "cidadolandia.keyboard"]
+
+
+class Outcome:
+    def __init__(self, still_listed=True):
+        self.listed = still_listed
+        self.checks = 0
+        self.failures = 0
+        self.failed = asyncio.Event()
+
+    async def still_listed(self):
+        self.checks += 1
+        return self.listed
+
+    async def on_failure(self):
+        self.failures += 1
+        self.failed.set()
+
+
+async def wait_for(condition, seconds=3):
+    async with asyncio.timeout(seconds):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
+async def run_delivery(delivery, scenario):
+    """roda a entrega até o cenário terminar e a cancela, como a conexão fazendo ao fechar."""
+    task = asyncio.create_task(delivery.run())
+    try:
+        await scenario()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+def make_delivery(tmux, outcome, clock=None, name="api-dev"):
+    return KeyDelivery(
+        tmux, name, outcome.still_listed, outcome.on_failure, clock=clock or FakeClock()
+    )
+
+
+def test_what_is_put_before_the_task_runs_goes_in_one_send_and_in_order():
+    stub, outcome = StubTmux(), Outcome()
+    delivery = make_delivery(stub, outcome)
+    for text in ["a", "b", "\x1b[A"]:
+        delivery.put(text)
+
+    async def scenario():
+        await wait_for(lambda: stub.texts)
+        await asyncio.sleep(0.05)
+
+    asyncio.run(run_delivery(delivery, scenario))
+
+    assert stub.texts == ["ab\x1b[A"]
+    assert outcome.failures == 0
+
+
+@pytest.mark.parametrize("character", ["a", "ç", "€", "🙂"])
+def test_a_long_text_goes_in_pieces_of_at_most_8000_bytes_and_in_order(character):
+    stub, outcome = StubTmux(), Outcome()
+    delivery = make_delivery(stub, outcome)
+    text = character * 20_000
+    delivery.put(text)
+
+    async def scenario():
+        await wait_for(lambda: "".join(stub.texts) == text)
+
+    asyncio.run(run_delivery(delivery, scenario))
+
+    assert len(stub.texts) > 1
+    assert all(len(piece.encode()) <= 8000 for piece in stub.texts)
+    assert outcome.failures == 0
+
+
+def test_a_put_that_would_pass_the_limit_raises_and_keeps_nothing():
+    delivery = make_delivery(StubTmux(), Outcome())
+    delivery.put("a" * MAX_PENDING_CHARS)
+
+    with pytest.raises(PendingFull):
+        delivery.put("b")
+
+    assert delivery.pending_chars == MAX_PENDING_CHARS
+
+
+def test_what_is_being_delivered_still_counts_as_pending():
+    class SlowTmux(StubTmux):
+        async def run(self, *arguments):
+            await asyncio.sleep(0.3)
+            return await super().run(*arguments)
+
+    stub, outcome = SlowTmux(), Outcome()
+    delivery = make_delivery(stub, outcome)
+    delivery.put("a" * 20_000)
+
+    async def scenario():
+        await wait_for(lambda: stub.calls == 0 and delivery.pending_chars > 0)
+        await asyncio.sleep(0.05)
+        assert delivery.pending_chars == 20_000
+        for _ in range(9):
+            delivery.put("a" * 20_000)
+        with pytest.raises(PendingFull):
+            delivery.put("a" * 20_000)
+
+    asyncio.run(run_delivery(delivery, scenario))
+
+
+def test_the_pending_count_goes_back_to_zero_after_the_delivery():
+    stub, outcome = StubTmux(), Outcome()
+    delivery = make_delivery(stub, outcome)
+    delivery.put("oi")
+
+    async def scenario():
+        await wait_for(lambda: stub.texts)
+        await wait_for(lambda: delivery.pending_chars == 0)
+
+    asyncio.run(run_delivery(delivery, scenario))
+
+
+def test_two_deliveries_inside_one_second_check_the_session_once_and_a_later_one_checks_again():
+    stub, outcome, clock = StubTmux(), Outcome(), FakeClock()
+    delivery = make_delivery(stub, outcome, clock)
+
+    async def scenario():
+        delivery.put("a")
+        await wait_for(lambda: len(stub.texts) == 1)
+        clock.advance(0.5)
+        delivery.put("b")
+        await wait_for(lambda: len(stub.texts) == 2)
+        assert outcome.checks == 1
+        clock.advance(1.0)
+        delivery.put("c")
+        await wait_for(lambda: len(stub.texts) == 3)
+        assert outcome.checks == 2
+
+    asyncio.run(run_delivery(delivery, scenario))
+
+
+def test_a_session_that_is_no_longer_listed_gets_nothing_and_the_failure_is_told_once():
+    stub, outcome = StubTmux(), Outcome(still_listed=False)
+    delivery = make_delivery(stub, outcome)
+    delivery.put("segredo")
+
+    async def scenario():
+        await outcome.failed.wait()
+        await asyncio.sleep(0.05)
+
+    asyncio.run(run_delivery(delivery, scenario))
+
+    assert stub.texts == []
+    assert outcome.failures == 1
+
+
+def test_a_check_that_said_no_is_not_remembered():
+    stub, outcome = StubTmux(), Outcome(still_listed=False)
+    delivery = make_delivery(stub, outcome)
+
+    async def scenario():
+        delivery.put("a")
+        await outcome.failed.wait()
+        outcome.listed = True
+        delivery.put("b")
+        await wait_for(lambda: stub.texts == ["b"])
+
+    asyncio.run(run_delivery(delivery, scenario))
+
+    assert outcome.checks == 2
+    assert outcome.failures == 1
+
+
+def test_a_piece_that_fails_drops_the_rest_of_the_batch_and_the_next_batch_goes_through():
+    stub, outcome = StubTmux(fail_on_calls={2}), Outcome()
+    delivery = make_delivery(stub, outcome)
+    first_batch = "a" * 20_000
+    delivery.put(first_batch)
+
+    async def scenario():
+        await outcome.failed.wait()
+        delivery.put("depois")
+        await wait_for(lambda: stub.texts[-1:] == ["depois"])
+
+    asyncio.run(run_delivery(delivery, scenario))
+
+    assert outcome.failures == 1
+    assert stub.calls == 3
+    assert stub.texts == ["a" * 8000, "depois"]
+
+
+def test_a_success_and_a_failure_log_nothing_of_the_text_or_of_the_tmux_error(
+    fake_tmux, fake_tmux_scenario, caplog
+):
+    secret = "MARCADOR-DIGITADO-NAO-GRAVAR"
+    outcome = Outcome()
+    delivery = make_delivery(Tmux(str(fake_tmux)), outcome)
+
+    async def scenario():
+        delivery.put(secret)
+        await wait_for(lambda: fake_tmux_scenario.typed())
+        fake_tmux_scenario.update(send_failure={"stderr": "STDERR-SECRETO", "code": 1})
+        delivery.put(secret + "2")
+        await outcome.failed.wait()
+
+    with caplog.at_level(logging.DEBUG):
+        asyncio.run(run_delivery(delivery, scenario))
+
+    assert secret not in caplog.text
+    assert "STDERR-SECRETO" not in caplog.text
+    assert keyboard_log(caplog) == ["tmux send-keys failed with exit code 1"]
+
+
+def test_a_failure_by_timeout_logs_only_the_type_of_the_error(
+    fake_tmux, fake_tmux_scenario, caplog
+):
+    fake_tmux_scenario.update(send_delay=3)
+
+    with caplog.at_level(logging.DEBUG):
+        asyncio.run(send_literal(Tmux(str(fake_tmux), timeout=0.3), "api-dev", "SEGREDO"))
+
+    assert "SEGREDO" not in caplog.text
+    assert keyboard_log(caplog) == ["tmux send-keys failed with TimeoutError"]
+
+
+def test_only_keyboard_py_has_the_send_keys_verb():
+    for path in SOURCE.rglob("*.py"):
+        has_it = "send-keys" in path.read_text()
+        assert has_it == (path.name == "keyboard.py"), path.name
+
+
+def test_keyboard_py_never_uses_a_shell_or_a_tmux_verb_it_does_not_need():
+    keyboard = (SOURCE / "keyboard.py").read_text()
+
+    for forbidden in [
+        "shell=True",
+        "os.system",
+        "subprocess.run",
+        "subprocess.Popen",
+        "kill-session",
+        "load-buffer",
+        "paste-buffer",
+        "run-shell",
+    ]:
+        assert forbidden not in keyboard, forbidden

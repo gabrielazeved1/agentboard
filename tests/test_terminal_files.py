@@ -2,7 +2,7 @@ import hashlib
 import re
 from pathlib import Path
 
-WEB_DIR = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
+WEB_DIR = Path(__file__).parent.parent / "src" / "agentboard" / "web"
 ROOT = Path(__file__).parent.parent
 THIRD_PARTY = ROOT / "THIRD_PARTY.md"
 

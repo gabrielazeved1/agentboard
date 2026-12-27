@@ -3,7 +3,7 @@ import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).parent.parent
-WEB_DIR = REPO / "src" / "cidadolandia" / "web"
+WEB_DIR = REPO / "src" / "agentboard" / "web"
 
 
 def matches(path, pattern):
@@ -18,7 +18,7 @@ def uncovered(paths, patterns):
 
 def package_data_patterns():
     pyproject = tomllib.loads((REPO / "pyproject.toml").read_text())
-    return pyproject["tool"]["setuptools"]["package-data"]["cidadolandia"]
+    return pyproject["tool"]["setuptools"]["package-data"]["agentboard"]
 
 
 def test_a_star_pattern_does_not_reach_into_a_subfolder():

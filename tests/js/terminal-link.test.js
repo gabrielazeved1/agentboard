@@ -9,7 +9,7 @@ import {
   stripToken,
   windowName,
   windowTitle,
-} from "../../src/cidadolandia/web/terminal-link.js";
+} from "../../src/agentboard/web/terminal-link.js";
 
 const NOTHING = { project: null, session: null, token: null, embed: false };
 const AWKWARD_NAMES = [
@@ -101,15 +101,15 @@ test("stripToken keeps the encoded values as they came", () => {
 });
 
 test("windowName is stable and tells the sessions apart", () => {
-  assert.equal(windowName("api", "dev"), "cidadolandia:api/dev");
-  assert.equal(windowName("a b", "ç/d"), "cidadolandia:a%20b/%C3%A7%2Fd");
+  assert.equal(windowName("api", "dev"), "agentboard:api/dev");
+  assert.equal(windowName("a b", "ç/d"), "agentboard:a%20b/%C3%A7%2Fd");
   assert.equal(windowName("api", "dev"), windowName("api", "dev"));
   assert.notEqual(windowName("api", "dev"), windowName("api", "testes"));
   assert.notEqual(windowName("a/b", "c"), windowName("a", "b/c"));
 });
 
 test("windowTitle names the project and the session", () => {
-  assert.equal(windowTitle("api", "dev"), "api · dev — Cidadolândia");
+  assert.equal(windowTitle("api", "dev"), "api · dev — Agentboard");
 });
 
 const CURRENT = { project: "api", session: "dev", state: "live" };

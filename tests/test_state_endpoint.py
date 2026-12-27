@@ -2,10 +2,10 @@ import pytest
 from conftest import load_event, post_event
 from fastapi.testclient import TestClient
 
-from cidadolandia.api import WEB_DIR, create_app
-from cidadolandia.config import Config
-from cidadolandia.snapshot import build_snapshot
-from cidadolandia.tracker import Tracker
+from agentboard.api import WEB_DIR, create_app
+from agentboard.config import Config
+from agentboard.snapshot import build_snapshot
+from agentboard.tracker import Tracker
 
 SECURITY_HEADERS = {
     "content-security-policy": "default-src 'self'",

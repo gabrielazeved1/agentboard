@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startWatcher } from "../../src/cidadolandia/web/watcher.js";
+import { startWatcher } from "../../src/agentboard/web/watcher.js";
 
 const api = { name: "api", state: "working", label: "trabalhando" };
 const snapshot = { projects: [api] };

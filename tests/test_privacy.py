@@ -7,9 +7,9 @@ import pytest
 from conftest import EVENTS_DIR, load_event
 from fastapi.testclient import TestClient
 
-from cidadolandia.api import create_app
-from cidadolandia.config import Config, Project
-from cidadolandia.tracker import Tracker
+from agentboard.api import create_app
+from agentboard.config import Config, Project
+from agentboard.tracker import Tracker
 
 MARCADOR = "MARCADOR-NAO-GRAVAR"
 EVENT_NAMES = sorted(path.stem for path in EVENTS_DIR.glob("*.json"))
@@ -110,7 +110,7 @@ def test_a_name_inside_a_code_identifier_is_not_taken_as_the_user_name():
 
 
 def test_the_web_files_carry_no_folder_of_the_machine_or_user_name():
-    web_dir = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
+    web_dir = Path(__file__).parent.parent / "src" / "agentboard" / "web"
     user = getpass.getuser()
     forbidden = ["/Users/", "/home/", "C:\\Users"]
     if len(user) >= 4:

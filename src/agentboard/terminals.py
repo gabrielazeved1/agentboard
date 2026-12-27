@@ -1,7 +1,7 @@
 import secrets
 from dataclasses import dataclass, field
 
-from cidadolandia.projects import absolute_folder, deepest_containing
+from agentboard.projects import absolute_folder, deepest_containing
 
 
 # a sessão que o navegador vê: nunca leva a pasta da máquina

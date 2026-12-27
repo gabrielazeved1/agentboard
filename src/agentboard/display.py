@@ -3,7 +3,7 @@ import logging
 import sys
 from datetime import datetime
 
-from cidadolandia.tracker import ProjectState
+from agentboard.tracker import ProjectState
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ CLEAR_SCREEN = "\x1b[2J\x1b[H"
 
 def render(states, now, notice=None):
     name_width = max((len(name) for name in states), default=0)
-    lines = [f"Cidadolândia - {now:%H:%M:%S}", ""]
+    lines = [f"Agentboard - {now:%H:%M:%S}", ""]
     for name, state in states.items():
         lines.append(f"{name:<{name_width}}  {COLORS[state]}{LABELS[state]}{RESET}")
     text = "\n".join(lines) + "\n"

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeClock
 
-from cidadolandia.keyboard import (
+from agentboard.keyboard import (
     MAX_PENDING_CHARS,
     KeyDelivery,
     PendingFull,
@@ -14,9 +14,9 @@ from cidadolandia.keyboard import (
     send_literal,
     split_in_pieces,
 )
-from cidadolandia.tmux import Tmux
+from agentboard.tmux import Tmux
 
-SOURCE = Path(__file__).parent.parent / "src" / "cidadolandia"
+SOURCE = Path(__file__).parent.parent / "src" / "agentboard"
 
 LIMIT_CHARS = 20_100
 
@@ -214,7 +214,7 @@ class StubTmux:
 
 # o asyncio também escreve no registro de depuração: só o que é do teclado importa aqui
 def keyboard_log(caplog):
-    return [r.getMessage() for r in caplog.records if r.name == "cidadolandia.keyboard"]
+    return [r.getMessage() for r in caplog.records if r.name == "agentboard.keyboard"]
 
 
 class Outcome:

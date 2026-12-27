@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from cidadolandia.viewer import open_viewer
+from agentboard.viewer import open_viewer
 
 
 def process_is_gone(pid):

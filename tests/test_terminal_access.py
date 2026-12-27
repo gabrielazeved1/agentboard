@@ -6,8 +6,8 @@ from conftest import LOCAL_ORIGINS, TERMINAL_TOKEN
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
-from cidadolandia.terminals import TerminalAccess
-from cidadolandia.tmux import Tmux
+from agentboard.terminals import TerminalAccess
+from agentboard.tmux import Tmux
 
 BEARER = {"Authorization": f"Bearer {TERMINAL_TOKEN}"}
 SESSIONS = "/terminals/sessions"

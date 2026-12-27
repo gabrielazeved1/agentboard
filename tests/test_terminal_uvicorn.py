@@ -12,11 +12,11 @@ from conftest import load_event
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
-from cidadolandia.__main__ import build_server_config
-from cidadolandia.api import create_app
-from cidadolandia.config import Config
-from cidadolandia.terminals import TerminalAccess
-from cidadolandia.tmux import Tmux
+from agentboard.__main__ import build_server_config
+from agentboard.api import create_app
+from agentboard.config import Config
+from agentboard.terminals import TerminalAccess
+from agentboard.tmux import Tmux
 
 TOKEN = "token-do-teste-uvicorn-" + "y" * 20
 OPEN = '{"type":"open","token":"%s","project":"api","session":"api-dev"}' % TOKEN

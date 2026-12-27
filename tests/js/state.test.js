@@ -8,7 +8,7 @@ import {
   nextConnection,
   parseSnapshot,
   planUpdate,
-} from "../../src/cidadolandia/web/state.js";
+} from "../../src/agentboard/web/state.js";
 
 const api = { name: "api", state: "working", label: "trabalhando" };
 const site = { name: "site", state: "stopped", label: "parado" };

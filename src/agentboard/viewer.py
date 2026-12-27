@@ -5,7 +5,7 @@ import os
 import struct
 import termios
 
-from cidadolandia.tmux import clean_env
+from agentboard.tmux import clean_env
 
 READ_BYTES = 64 * 1024
 GRACE_SECONDS = 1

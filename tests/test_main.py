@@ -4,16 +4,16 @@ import time
 import uvicorn
 from fastapi.testclient import TestClient
 
-from cidadolandia import __main__ as entry_point
-from cidadolandia.__main__ import build_server_config, main
-from cidadolandia.api import create_app
-from cidadolandia.config import Config, Project
-from cidadolandia.tmux import Tmux
-from cidadolandia.tracker import Tracker
+from agentboard import __main__ as entry_point
+from agentboard.__main__ import build_server_config, main
+from agentboard.api import create_app
+from agentboard.config import Config, Project
+from agentboard.tmux import Tmux
+from agentboard.tracker import Tracker
 
 
 def write_config(tmp_path, text):
-    path = tmp_path / "cidadolandia.toml"
+    path = tmp_path / "agentboard.toml"
     path.write_text(text)
     return path
 

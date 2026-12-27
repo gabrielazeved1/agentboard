@@ -19,9 +19,9 @@ from terminal_ws import (  # noqa: F401  (time_limit é uma fixture automática)
     time_limit,
 )
 
-from cidadolandia.terminal_api import add_terminal_routes
-from cidadolandia.terminals import TerminalAccess
-from cidadolandia.tmux import Tmux
+from agentboard.terminal_api import add_terminal_routes
+from agentboard.terminals import TerminalAccess
+from agentboard.tmux import Tmux
 
 CONTROL_ON = {"type": "control", "enabled": True}
 CONTROL_OFF = {"type": "control", "enabled": False}

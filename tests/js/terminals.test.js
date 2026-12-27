@@ -9,7 +9,7 @@ import {
   parseTokenInput,
   planSessionButtons,
   terminalUrl,
-} from "../../src/cidadolandia/web/terminals.js";
+} from "../../src/agentboard/web/terminals.js";
 
 const TOKEN = "AbC_-9xyz";
 
@@ -546,7 +546,7 @@ test("the fullscreen button opens the tab of the chosen session with the token i
   fake.elements.fullscreen.dispatch("click");
 
   assert.deepEqual(opened, [
-    [`terminal.html#project=api&session=api-testes&token=${TOKEN}`, "cidadolandia:api/api-testes"],
+    [`terminal.html#project=api&session=api-testes&token=${TOKEN}`, "agentboard:api/api-testes"],
   ]);
   assert.equal(win.focused, 1);
   assert.equal(fake.elements.message.hidden, true);

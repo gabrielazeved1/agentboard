@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from svg_reader import rasterize_symbol, silhouette_difference
 
-from cidadolandia.display import LABELS
+from agentboard.display import LABELS
 
-WEB_DIR = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
+WEB_DIR = Path(__file__).parent.parent / "src" / "agentboard" / "web"
 
 FOUR_STATE_COLORS = ["#1d4ed8", "#f59e0b", "#15803d", "#4b5563"]
 STATES = ["working", "waiting", "stopped", "no_signal", "unknown"]
@@ -90,7 +90,7 @@ def test_root_serves_the_page(client):
     assert response.headers["content-type"].startswith("text/html")
     html = response.text
     assert 'lang="pt-BR"' in html
-    assert "<title>Cidadolândia</title>" in html
+    assert "<title>Agentboard</title>" in html
     # a política default-src 'self' bloqueia o ícone data:, e o navegador reclama no console
     assert "data:" not in html
     assert 'rel="icon"' not in html
@@ -345,7 +345,7 @@ def test_local_storage_is_only_used_by_the_color_scripts():
 def test_the_color_map_uses_one_key_and_only_get_item_and_set_item():
     colors = read_web_file("colors.js")
 
-    assert re.findall(r'"cidadolandia\.[a-z]+"', colors) == ['"cidadolandia.cores"']
+    assert re.findall(r'"agentboard\.[a-z]+"', colors) == ['"agentboard.cores"']
     for word in ["removeItem", "clear(", ".key(", "length"]:
         assert word not in colors, word
     lines = colors.splitlines()

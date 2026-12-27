@@ -1,4 +1,4 @@
-from cidadolandia.display import LABELS
+from agentboard.display import LABELS
 
 
 def build_snapshot(states):

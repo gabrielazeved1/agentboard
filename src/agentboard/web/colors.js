@@ -1,6 +1,6 @@
 import { PALETTE_SIZE } from "./state.js";
 
-const KEY = "cidadolandia.cores";
+const KEY = "agentboard.cores";
 
 // o mapa nome -> cor é a única coisa que a tela guarda no navegador. qualquer falha ao ler vira mapa vazio,
 // e a cor volta a sair só do nome

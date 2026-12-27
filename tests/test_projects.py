@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
-from cidadolandia.config import Project
-from cidadolandia.projects import deepest_containing, find_project
+from agentboard.config import Project
+from agentboard.projects import deepest_containing, find_project
 
 
 @pytest.fixture

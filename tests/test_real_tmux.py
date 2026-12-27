@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from cidadolandia.keyboard import send_literal, split_in_pieces
-from cidadolandia.tmux import Tmux
-from cidadolandia.viewer import open_viewer
+from agentboard.keyboard import send_literal, split_in_pieces
+from agentboard.tmux import Tmux
+from agentboard.viewer import open_viewer
 
 pytestmark = pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux não está instalado")
 

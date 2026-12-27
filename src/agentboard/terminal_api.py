@@ -5,9 +5,9 @@ from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
-from cidadolandia.keyboard import KeyDelivery, PendingFull, parse_input_message
-from cidadolandia.terminals import sessions_of_project
-from cidadolandia.viewer import open_viewer
+from agentboard.keyboard import KeyDelivery, PendingFull, parse_input_message
+from agentboard.terminals import sessions_of_project
+from agentboard.viewer import open_viewer
 
 NO_STORE = {"Cache-Control": "no-store"}
 BEARER_PREFIX = "bearer "

@@ -10,8 +10,8 @@ from conftest import TERMINAL_TOKEN
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from cidadolandia.terminal_api import add_terminal_routes
-from cidadolandia.tmux import Tmux
+from agentboard.terminal_api import add_terminal_routes
+from agentboard.tmux import Tmux
 
 ORIGIN = "http://127.0.0.1:8765"
 # o cliente de teste manda "testserver" como host nos websockets, e o filtro de host o recusaria
@@ -289,7 +289,7 @@ def test_the_session_is_untouched(terminal_client, fake_tmux_scenario):
 
 
 def test_no_function_writes_to_the_pty():
-    viewer = (Path(__file__).parent.parent / "src" / "cidadolandia" / "viewer.py").read_text()
+    viewer = (Path(__file__).parent.parent / "src" / "agentboard" / "viewer.py").read_text()
 
     for forbidden in ["os.write", ".write(", "send", "writer", "transport.write", "stdin.write"]:
         assert forbidden not in viewer, forbidden

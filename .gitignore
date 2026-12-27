@@ -5,7 +5,7 @@ __pycache__/
 .ruff_cache/
 
 # configuração real: tem caminhos da máquina. o exemplo fica no git.
-cidadolandia.toml
+agentboard.toml
 
 # configurações do editor
 .vscode/

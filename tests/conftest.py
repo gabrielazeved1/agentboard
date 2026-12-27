@@ -5,11 +5,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from cidadolandia.api import create_app
-from cidadolandia.config import Config, Project
-from cidadolandia.terminals import TerminalAccess
-from cidadolandia.tmux import Tmux
-from cidadolandia.tracker import Tracker
+from agentboard.api import create_app
+from agentboard.config import Config, Project
+from agentboard.terminals import TerminalAccess
+from agentboard.tmux import Tmux
+from agentboard.tracker import Tracker
 
 EVENTS_DIR = Path(__file__).parent / "fixtures" / "events"
 FAKE_TMUX = Path(__file__).parent / "fake_tmux.py"

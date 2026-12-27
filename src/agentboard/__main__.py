@@ -4,11 +4,11 @@ import sys
 
 import uvicorn
 
-from cidadolandia.api import create_app
-from cidadolandia.config import ConfigError, load_config
-from cidadolandia.terminals import TerminalAccess
-from cidadolandia.tmux import Tmux
-from cidadolandia.tracker import Tracker
+from agentboard.api import create_app
+from agentboard.config import ConfigError, load_config
+from agentboard.terminals import TerminalAccess
+from agentboard.tmux import Tmux
+from agentboard.tracker import Tracker
 
 # o endereço não é configurável: o servidor só aceita conexões da própria máquina
 LOOPBACK_HOST = "127.0.0.1"
@@ -48,8 +48,8 @@ def build_notice(access, port, tmux_status):
 
 
 def main(argv=None, tmux=None):
-    parser = argparse.ArgumentParser(prog="cidadolandia")
-    parser.add_argument("--config", default="cidadolandia.toml", help="arquivo de configuração")
+    parser = argparse.ArgumentParser(prog="agentboard")
+    parser.add_argument("--config", default="agentboard.toml", help="arquivo de configuração")
     parser.add_argument(
         "--view-terminals",
         action="store_true",

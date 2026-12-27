@@ -62,11 +62,11 @@ export function stripToken(hash) {
 
 // o mesmo nome faz o navegador reaproveitar a aba da sessão em vez de abrir outra
 export function windowName(project, session) {
-  return `cidadolandia:${encodeURIComponent(project)}/${encodeURIComponent(session)}`;
+  return `agentboard:${encodeURIComponent(project)}/${encodeURIComponent(session)}`;
 }
 
 export function windowTitle(project, session) {
-  return `${project} · ${session} — Cidadolândia`;
+  return `${project} · ${session} — Agentboard`;
 }
 
 export function applyHashChange({ current, hash }) {

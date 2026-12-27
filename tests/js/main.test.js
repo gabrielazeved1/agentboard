@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 
-const MAIN_URL = pathToFileURL(path.resolve("src/cidadolandia/web/main.js")).href;
-const KEY = "cidadolandia.cores";
+const MAIN_URL = pathToFileURL(path.resolve("src/agentboard/web/main.js")).href;
+const KEY = "agentboard.cores";
 
 // um DOM mínimo, só com o que o main.js usa: assim o teste roda sem navegador e vê o que ele faz de fato
 class FakeElement {

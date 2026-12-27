@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from cidadolandia.tmux import Tmux, parse_sessions, version_is_supported
+from agentboard.tmux import Tmux, parse_sessions, version_is_supported
 
-SOURCE_FOLDER = Path(__file__).parent.parent / "src" / "cidadolandia"
+SOURCE_FOLDER = Path(__file__).parent.parent / "src" / "agentboard"
 TAB = "\t"
 
 
@@ -169,7 +169,7 @@ def test_list_sessions_logs_only_the_kind_of_a_bad_exit(fake_tmux, fake_tmux_sce
         listing = run(Tmux(str(fake_tmux)).list_sessions())
 
     assert listing.state == "no_server"
-    own_records = [r for r in caplog.records if r.name == "cidadolandia.tmux"]
+    own_records = [r for r in caplog.records if r.name == "agentboard.tmux"]
     assert [r.levelno for r in own_records] == [logging.ERROR]
     assert "SEGREDO-DO-TMUX" not in caplog.text
 

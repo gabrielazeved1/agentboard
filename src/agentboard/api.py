@@ -9,12 +9,12 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
 
-from cidadolandia.display import run_display, write_to_terminal
-from cidadolandia.projects import find_project
-from cidadolandia.snapshot import build_snapshot
-from cidadolandia.terminal_api import add_terminal_routes
-from cidadolandia.terminals import TerminalAccess
-from cidadolandia.tmux import Tmux
+from agentboard.display import run_display, write_to_terminal
+from agentboard.projects import find_project
+from agentboard.snapshot import build_snapshot
+from agentboard.terminal_api import add_terminal_routes
+from agentboard.terminals import TerminalAccess
+from agentboard.tmux import Tmux
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 WEB_DIR = Path(__file__).parent / "web"

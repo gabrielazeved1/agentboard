@@ -8,10 +8,10 @@ from conftest import LOCAL_ORIGINS, TERMINAL_TOKEN
 from fastapi.testclient import TestClient
 from terminal_ws import Frames, time_limit  # noqa: F401  (time_limit é uma fixture automática)
 
-from cidadolandia.api import create_app
-from cidadolandia.keyboard import KeyDelivery
-from cidadolandia.terminals import TerminalAccess
-from cidadolandia.tmux import Tmux
+from agentboard.api import create_app
+from agentboard.keyboard import KeyDelivery
+from agentboard.terminals import TerminalAccess
+from agentboard.tmux import Tmux
 
 MARCADOR = "MARCADOR-NAO-GRAVAR"
 ORIGIN = "http://127.0.0.1:8765"
@@ -147,7 +147,7 @@ def test_the_token_line_is_the_only_place_that_has_the_token_on_the_screen(
 ):
     from datetime import datetime
 
-    from cidadolandia.display import render
+    from agentboard.display import render
 
     notice = f"Terminais ao vivo ligados. Abra: {ORIGIN}/#token={TERMINAL_TOKEN}"
 

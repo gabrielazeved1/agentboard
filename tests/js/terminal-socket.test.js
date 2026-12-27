@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as socketModule from "../../src/cidadolandia/web/terminal-socket.js";
+import * as socketModule from "../../src/agentboard/web/terminal-socket.js";
 
 const { eventForClose, nextTerminalState, openTerminalSocket, socketUrl } = socketModule;
 const TOKEN = "AbC_-9xyz";

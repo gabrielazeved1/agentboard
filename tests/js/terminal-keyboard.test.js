@@ -12,7 +12,7 @@ import {
   keyboardText,
   PASTE_MAX_CHARS,
   renderKeyboard,
-} from "../../src/cidadolandia/web/terminal-keyboard.js";
+} from "../../src/agentboard/web/terminal-keyboard.js";
 
 const CONNECTIONS = ["connecting", "live", "stale", "ended", "left", "refused", "needs-token"];
 const CONTROLS = ["unknown", "off", "on"];

@@ -1,10 +1,10 @@
 import pytest
 
-from cidadolandia.config import ConfigError, Project, load_config
+from agentboard.config import ConfigError, Project, load_config
 
 
 def write_config(tmp_path, text):
-    path = tmp_path / "cidadolandia.toml"
+    path = tmp_path / "agentboard.toml"
     path.write_text(text)
     return path
 

@@ -1,6 +1,6 @@
-from cidadolandia.config import Project
-from cidadolandia.terminals import ProjectSession, sessions_of_project
-from cidadolandia.tmux import TmuxSession
+from agentboard.config import Project
+from agentboard.terminals import ProjectSession, sessions_of_project
+from agentboard.tmux import TmuxSession
 
 
 def session(name, path):

@@ -14,6 +14,8 @@ FIRST_MESSAGE_SECONDS = 5
 CHECK_SECONDS = 2
 FIRST_MESSAGE_MAX_BYTES = 1024
 OPEN_FIELDS = {"type", "token", "project", "session"}
+# `mode` é opcional: quem não o manda é uma conexão só de ver, como na 005, e não ouve nada novo
+OPEN_MODES = {"view", "control"}
 CLOSE_NORMAL = 1000
 CLOSE_POLICY = 1008
 CLOSE_BAD_FIRST_MESSAGE = 4400
@@ -52,11 +54,13 @@ def parse_open_message(message):
         fields = json.loads(text)
     except ValueError:
         return None
-    if not isinstance(fields, dict) or set(fields) != OPEN_FIELDS or fields["type"] != "open":
+    if not isinstance(fields, dict) or set(fields) not in (OPEN_FIELDS, OPEN_FIELDS | {"mode"}):
         return None
-    if not all(isinstance(value, str) for value in fields.values()):
+    if not all(isinstance(value, str) for value in fields.values()) or fields["type"] != "open":
         return None
-    return fields
+    if fields.get("mode", "view") not in OPEN_MODES:
+        return None
+    return {**fields, "mode": fields.get("mode")}
 
 
 async def read_open_message(websocket, seconds):
@@ -146,7 +150,8 @@ def add_terminal_routes(
             return
         lines = await tmux.status_lines(chosen.name)
         watch = SessionWatch(tmux, config, fields["project"], chosen.name, check_seconds)
-        await serve_viewer(websocket, tmux, watch, (chosen.columns, chosen.rows + lines))
+        size = (chosen.columns, chosen.rows + lines)
+        await serve_viewer(websocket, tmux, watch, size, fields["mode"], access.control)
 
 
 # relê a sessão aberta de tempos em tempos. uma consulta por vez: a próxima só começa depois de
@@ -177,7 +182,9 @@ class SessionWatch:
                 return found
 
 
-async def serve_viewer(websocket, tmux, watch, size):
+# `mode` é None para quem abriu sem ele. só quem o mandou ouve o quadro `control`, uma vez, logo
+# depois do primeiro `ready`
+async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False):
     message_kind = "ready"
     try:
         while size is not None:
@@ -186,6 +193,10 @@ async def serve_viewer(websocket, tmux, watch, size):
                 await websocket.send_text(
                     json.dumps({"type": message_kind, "columns": columns, "rows": rows})
                 )
+                if message_kind == "ready" and mode is not None:
+                    await websocket.send_text(
+                        json.dumps({"type": "control", "enabled": control_on})
+                    )
                 message_kind = "resize"
                 size = await keep_streaming(websocket, viewer, watch, size)
     except OSError:

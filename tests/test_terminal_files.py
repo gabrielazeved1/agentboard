@@ -122,3 +122,83 @@ def test_the_terminal_page_still_has_no_box_or_button_to_write_commands():
     assert len(re.findall(r"<input\b", html)) == 1
     assert len(re.findall(r"<form\b", html)) == 1
     assert "contenteditable" not in html
+
+
+# --- feature 006: onde se digita ---
+
+FOUR_STATE_COLORS = ["#1d4ed8", "#f59e0b", "#15803d", "#4b5563"]
+
+
+def css_rules(name):
+    """cada regra do arquivo como (seletores, declarações), sem os comentários."""
+    css = re.sub(r"/\*.*?\*/", "", read_web_file(name), flags=re.DOTALL)
+    return [
+        ([selector.strip() for selector in selectors.split(",")], body.strip())
+        for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+    ]
+
+
+def declarations_for(name, selector):
+    bodies = [body for selectors, body in css_rules(name) if selector in selectors]
+    assert bodies, f"falta a regra {selector}"
+    return " ".join(bodies)
+
+
+def test_typing_has_a_continuous_4px_outline_on_the_terminal():
+    body = declarations_for("terminal.css", 'body[data-keyboard="typing"] #terminal')
+
+    outline = re.search(r"outline:\s*([^;]+);", body).group(1)
+    assert "solid" in outline
+    assert "4px" in outline
+
+
+def test_typing_makes_the_keyboard_state_bold():
+    body = declarations_for("terminal.css", 'body[data-keyboard="typing"] #keyboard-state')
+
+    assert re.search(r"font-weight:\s*700", body)
+
+
+def test_the_keyboard_rules_use_no_project_state_color_and_no_motion():
+    css = read_web_file("terminal.css")
+    keyboard_rules = [
+        body for selectors, body in css_rules("terminal.css") if "data-keyboard" in str(selectors)
+    ]
+
+    assert keyboard_rules
+    for body in keyboard_rules:
+        for color in FOUR_STATE_COLORS:
+            assert color not in body.lower(), color
+        for motion in ["animation", "transition"]:
+            assert motion not in body, motion
+    assert "@keyframes" not in css
+
+
+def test_the_frame_hides_the_keyboard_state():
+    body = declarations_for("terminal.css", 'body[data-mode="embed"] #keyboard-state')
+
+    assert re.search(r"display:\s*none", body)
+
+
+def test_the_bar_stays_put_and_only_the_terminal_scrolls_in_the_full_tab():
+    body = declarations_for("terminal.css", 'body[data-mode="full"]')
+
+    assert re.search(r"display:\s*flex", body)
+    assert re.search(r"flex-direction:\s*column", body)
+    html = read_web_file("terminal.html")
+    bar = html[html.index('id="terminal-bar"') : html.index("</header>")]
+    assert 'id="terminal-name"' in bar
+    assert 'id="keyboard-state"' in bar
+
+
+def test_the_keyboard_texts_are_portuguese_and_show_no_folder_of_the_machine():
+    script = read_web_file("terminal-keyboard.js")
+    texts = script[
+        script.index("const TEXTS = {") : script.index("};", script.index("const TEXTS"))
+    ]
+
+    for word in ["Digitando", "teclado", "sessão", "nada", "enviado"]:
+        assert word in texts, word
+    for folder in ["/Users/", "/home/", "~"]:
+        assert folder not in texts, folder
+    assert "/Users/" not in script
+    assert "/home/" not in script

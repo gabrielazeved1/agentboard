@@ -56,6 +56,32 @@ body[data-state="ended"] #terminal {
   outline-offset: -4px;
 }
 
+/* o estado do teclado diz em texto onde as teclas vão. digitando é o único com destaque: contorno
+   contínuo e grosso no terminal e texto em negrito, sem cor de estado de projeto e sem animação.
+   sem conexão, encerrada e fora do projeto reaproveitam o tracejado e o contorno duplo acima */
+#keyboard-state {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid #111827;
+  border-radius: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+body[data-keyboard="typing"] #keyboard-state {
+  font-weight: 700;
+}
+
+body[data-keyboard="typing"] #terminal {
+  outline: 4px solid #ffffff;
+  outline-offset: -4px;
+}
+
+#embed-hint {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background: #ffffff;
+  color: #111827;
+}
+
 #terminal-message {
   margin: 0;
   padding: 0.75rem 1rem;
@@ -98,6 +124,7 @@ body[data-mode="embed"] {
 
 body[data-mode="embed"] #terminal-name,
 body[data-mode="embed"] #terminal-bar .readonly-tag,
+body[data-mode="embed"] #keyboard-state,
 body[data-mode="embed"] #connection-banner {
   display: none;
 }

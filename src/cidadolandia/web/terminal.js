@@ -10,7 +10,7 @@ import {
   bindKeyboard,
   createKeyboardModel,
   KEYBOARD_NOTICES,
-  keyboardText,
+  renderKeyboard,
 } from "./terminal-keyboard.js";
 import { openTerminalSocket, socketUrl } from "./terminal-socket.js";
 import { MESSAGES, parseTokenInput } from "./terminals.js";
@@ -31,6 +31,7 @@ const container = document.getElementById("terminal");
 const stateLabel = document.getElementById("terminal-state");
 const keyboardLabel = document.getElementById("keyboard-state");
 const embedHint = document.getElementById("embed-hint");
+const readonlyTag = document.querySelector("#terminal-bar .readonly-tag");
 const nameLabel = document.getElementById("terminal-name");
 const banner = document.getElementById("connection-banner");
 const message = document.getElementById("terminal-message");
@@ -45,11 +46,20 @@ let socket = null;
 let terminal = null;
 let unbindKeyboard = null;
 
-// diz onde o teclado vai: o texto e a marca no body vêm sempre do estado calculado pelo modelo
+// diz onde o teclado vai: tudo vem do estado calculado pelo modelo, e do projeto e da sessão de agora
 function showKeyboardState() {
   const state = keyboardModel.state();
-  keyboardLabel.textContent = keyboardText(state, current.project, current.session);
-  document.body.dataset.keyboard = state;
+  renderKeyboard({
+    state,
+    project: current.project,
+    session: current.session,
+    elements: {
+      keyboardState: keyboardLabel,
+      page: document.body,
+      readonlyTag,
+      terminal: container,
+    },
+  });
   // no quadro ninguém digita: com o controle ligado ele só explica como chegar à tela cheia
   embedHint.hidden = !(document.body.dataset.mode === "embed" && state === "unfocused");
 }

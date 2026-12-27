@@ -29,6 +29,7 @@ SCRIPTS = [
     "terminal-link.js",
     "terminal.js",
     "terminal-socket.js",
+    "terminal-keyboard.js",
     "xterm.mjs",
 ]
 

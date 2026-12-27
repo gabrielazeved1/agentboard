@@ -7,6 +7,7 @@ import {
   isTerminalReport,
   keyboardState,
   keyboardText,
+  renderKeyboard,
 } from "../../src/cidadolandia/web/terminal-keyboard.js";
 
 const CONNECTIONS = ["connecting", "live", "stale", "ended", "left", "refused", "needs-token"];
@@ -473,5 +474,71 @@ test("dispose removes every listener it added and stops the data", () => {
   for (const target of [context.terminal.textarea, context.container, context.win, context.doc]) {
     assert.equal(target.removed, target.added);
     assert.equal(target.listeners.length, 0);
+  }
+});
+
+
+function fakeElements() {
+  const attributes = {};
+  return {
+    keyboardState: { textContent: "" },
+    page: { dataset: {} },
+    readonlyTag: { hidden: false },
+    terminal: {
+      setAttribute: (name, value) => {
+        attributes[name] = value;
+      },
+      attributes,
+    },
+  };
+}
+
+test("renderKeyboard writes the text of the state and marks the body", () => {
+  const elements = fakeElements();
+
+  renderKeyboard({ state: "typing", project: "api", session: "dev", elements });
+
+  assert.equal(elements.keyboardState.textContent, keyboardText("typing", "api", "dev"));
+  assert.equal(elements.page.dataset.keyboard, "typing");
+});
+
+test("the read-only tag shows only while view-only or still waiting", () => {
+  for (const state of STATES) {
+    const elements = fakeElements();
+    renderKeyboard({ state, project: "api", session: "dev", elements });
+    const visible = state === "view-only" || state === "waiting";
+    assert.equal(elements.readonlyTag.hidden, !visible, state);
+  }
+});
+
+test("the terminal is named by its session and project, with the way out when one can type", () => {
+  const expected = {
+    typing: "Terminal da sessão dev do projeto api. Aperte Shift+Esc para sair.",
+    unfocused: "Terminal da sessão dev do projeto api. Aperte Shift+Esc para sair.",
+    "view-only": "Terminal da sessão dev do projeto api",
+    offline: "Terminal da sessão dev do projeto api",
+    ended: "Terminal da sessão dev do projeto api",
+    left: "Terminal da sessão dev do projeto api",
+    waiting: "Terminal da sessão dev do projeto api",
+  };
+  for (const state of STATES) {
+    const elements = fakeElements();
+    renderKeyboard({ state, project: "api", session: "dev", elements });
+    assert.equal(elements.terminal.attributes["aria-label"], expected[state], state);
+  }
+});
+
+test("two projects and two sessions give their own texts in every state", () => {
+  for (const state of STATES) {
+    for (const [project, session] of [
+      ["site", "build"],
+      ["api", "testes longos"],
+    ]) {
+      const elements = fakeElements();
+      renderKeyboard({ state, project, session, elements });
+      assert.ok(elements.keyboardState.textContent.includes(`${project} · ${session}`), state);
+      assert.ok(elements.terminal.attributes["aria-label"].includes(session), state);
+      assert.ok(elements.terminal.attributes["aria-label"].includes(project), state);
+    }
   }
 });

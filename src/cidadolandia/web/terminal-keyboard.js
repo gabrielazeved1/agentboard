@@ -44,6 +44,20 @@ export function keyboardText(state, project, session) {
   return TEXTS[state](`${project} · ${session}`);
 }
 
+const WAY_OUT_STATES = new Set(["typing", "unfocused"]);
+const READONLY_TAG_STATES = new Set(["view-only", "waiting"]);
+
+// mostra o estado do teclado: o texto (que o leitor de tela anuncia com o projeto e a sessão), a
+// marca no body para o destaque, a tag de somente leitura e o nome acessível do terminal
+export function renderKeyboard({ state, project, session, elements }) {
+  elements.keyboardState.textContent = keyboardText(state, project, session);
+  elements.page.dataset.keyboard = state;
+  elements.readonlyTag.hidden = !READONLY_TAG_STATES.has(state);
+  const name = `Terminal da sessão ${session} do projeto ${project}`;
+  const label = WAY_OUT_STATES.has(state) ? `${name}. Aperte Shift+Esc para sair.` : name;
+  elements.terminal.setAttribute("aria-label", label);
+}
+
 // guarda só de onde vem o estado: a conexão, o controle e o foco. o estado é sempre calculado
 // na hora, e `onChange` só é chamado quando ele muda
 export function createKeyboardModel(onChange) {

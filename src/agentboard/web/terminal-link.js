@@ -89,6 +89,16 @@ export function reactToAccess({ access, connection }) {
   return null;
 }
 
+// o motivo que a página mostra quando o servidor recusa o acesso de uma conexão. a recusa logo na
+// primeira só pede o token. depois de um terminal ao vivo, só um servidor reiniciado esquece o acesso:
+// sair e entrar de novo fecham com "ended"
+export function refusalReason({ socketReason, wasLive }) {
+  if (socketReason === "refused") {
+    return wasLive ? "restarted" : null;
+  }
+  return socketReason;
+}
+
 // o mesmo nome faz o navegador trazer à frente a aba da sessão em vez de abrir outra. a aba não é
 // isolada da página que a abriu, porque o nome só acha abas do mesmo grupo
 export function openFullscreen({ open = (url, name) => window.open(url, name), project, session }) {

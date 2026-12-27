@@ -94,6 +94,8 @@ export function createTerminalPanel({
   let sessionsWatcher = null;
   let plan = [];
   let chosen = null;
+  // a última consulta da lista ficou sem resposta
+  let unanswered = false;
   // nome da sessão -> o <li> do botão que está na tela
   const buttons = new Map();
 
@@ -202,9 +204,12 @@ export function createTerminalPanel({
       response: answer.status,
       answer: answer.data ?? undefined,
     });
+    const cameBack = unanswered;
+    unanswered = false;
     if (mode === "needs-token") {
-      // quem mostra a tela de entrar é a reação à mudança do acesso, logo abaixo
-      access.lose();
+      // quem mostra a tela de entrar é a reação à mudança do acesso, logo abaixo. o servidor que
+      // voltou de uma queda sem conhecer o acesso foi reiniciado
+      access.lose(cameBack ? "restarted" : null);
     } else if (mode === "tmux-old") {
       clearSessions();
       showMessage(MESSAGES.tmuxOld);
@@ -227,12 +232,15 @@ export function createTerminalPanel({
   }
 
   function watchSessions(project, mine, signal) {
+    unanswered = false;
     sessionsWatcher = startWatcher({
       fetchSnapshot: () => api.fetchSessions(project, signal),
       parse: (answer) => answer,
       onSnapshot: (answer) => handleSessions(answer, mine),
       // sem resposta o quadro fica como está: quem avisa da queda é o banner da tela principal
-      onFailure: () => {},
+      onFailure: () => {
+        unanswered = true;
+      },
       setTimer,
       clearTimer,
     });

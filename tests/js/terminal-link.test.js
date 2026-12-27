@@ -7,10 +7,12 @@ import {
   openFullscreen,
   parseLink,
   reactToAccess,
+  refusalReason,
   stripToken,
   windowName,
   windowTitle,
 } from "../../src/agentboard/web/terminal-link.js";
+import { reasonText } from "../../src/agentboard/web/access.js";
 
 const NOTHING = { project: null, session: null, token: null, embed: false };
 const AWKWARD_NAMES = [
@@ -238,4 +240,32 @@ test("reactToAccess does nothing when the token is already asked or the access i
   assert.equal(reactToAccess({ access: "signed-out", connection: "needs-token" }), null);
   assert.equal(reactToAccess({ access: "unknown", connection: "live" }), null);
   assert.equal(reactToAccess({ access: "unknown", connection: "needs-token" }), null);
+});
+
+// o servidor recusou o acesso de uma conexão: o motivo que a página mostra
+test("refusalReason only asks for the token when the first connection is refused", () => {
+  assert.equal(refusalReason({ socketReason: "refused", wasLive: false }), null);
+});
+
+test("refusalReason says the server was restarted when a terminal that was live is refused", () => {
+  assert.equal(refusalReason({ socketReason: "refused", wasLive: true }), "restarted");
+});
+
+test("refusalReason keeps expired and ended as they are", () => {
+  for (const wasLive of [false, true]) {
+    assert.equal(refusalReason({ socketReason: "expired", wasLive }), "expired");
+    assert.equal(refusalReason({ socketReason: "ended", wasLive }), "ended");
+  }
+});
+
+test("the texts of a refused terminal are the ones of the contract", () => {
+  assert.equal(
+    reasonText({ reason: refusalReason({ socketReason: "refused", wasLive: true }) }),
+    "O servidor foi reiniciado. Entre com o token novo, que aparece no terminal onde ele foi iniciado.",
+  );
+  assert.equal(
+    reasonText({ reason: refusalReason({ socketReason: "expired", wasLive: true }) }),
+    "O acesso venceu. Entre de novo com o token.",
+  );
+  assert.equal(reasonText({ reason: refusalReason({ socketReason: "refused", wasLive: false }) }), null);
 });

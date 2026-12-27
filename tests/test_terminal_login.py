@@ -5,11 +5,13 @@ import pytest
 from conftest import (
     ACCESS_COOKIE,
     LOCAL_ORIGIN,
+    LOCAL_ORIGINS,
     TERMINAL_TOKEN,
     FakeClock,
     access_cookie,
     sign_in,
 )
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from terminal_ws import (  # noqa: F401  (time_limit é uma fixture automática)
     LOCAL_HEADERS,
@@ -21,6 +23,7 @@ from terminal_ws import (  # noqa: F401  (time_limit é uma fixture automática)
 )
 
 from agentboard.logins import Logins
+from agentboard.terminal_api import add_terminal_routes
 from agentboard.terminals import TerminalAccess
 from agentboard.tmux import Tmux
 
@@ -566,3 +569,104 @@ def test_leaving_in_one_browser_keeps_the_other_and_its_terminal(
         assert other.get(ACCESS).status_code == 200
 
     assert delivered
+
+
+# --- acesso vencido e servidor reiniciado (história 4) ---
+
+EXPIRY_CHECK = 0.05
+
+
+# o app só com as rotas de terminal, para conferir o vencimento a cada 0,05 s em vez de 1 s
+@pytest.fixture
+def expiring_client(config, control_access, fake_tmux, clocks):
+    app = FastAPI()
+    logins = Logins(clock=clocks[0], wall_clock=clocks[1])
+    add_terminal_routes(
+        app,
+        config,
+        control_access,
+        Tmux(str(fake_tmux)),
+        logins=logins,
+        expiry_check_seconds=EXPIRY_CHECK,
+    )
+    client = TestClient(app, base_url="http://127.0.0.1")
+    sign_in(client)
+    return client
+
+
+# a máquina que dormiu: o relógio de subida parou, e só o da parede andou
+@pytest.mark.parametrize("which", [0, 1], ids=["monotonic", "wall"])
+def test_an_open_terminal_closes_with_4402_when_the_access_expires(expiring_client, clocks, which):
+    with connect(expiring_client) as websocket:
+        websocket.send_text(json.dumps(open_message(mode="control")))
+        read_ready_and_the_screen(websocket)
+        clocks[which].advance(28_800)
+        started = time.monotonic()
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert frames.closed_with == 4402
+    assert time.monotonic() - started < 1
+
+
+def test_an_open_terminal_stays_open_until_the_last_second(expiring_client, clocks):
+    with expiring_client, connect(expiring_client) as websocket:
+        websocket.send_text(json.dumps(open_message(mode="control")))
+        read_ready_and_the_screen(websocket)
+        clocks[0].advance(28_799)
+        time.sleep(EXPIRY_CHECK * 4)
+        send_input(websocket, "ainda-vale")
+        clocks[0].advance(1)
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert frames.closed_with == 4402
+
+
+def test_a_key_waiting_when_the_access_expires_never_reaches_the_session(
+    expiring_client, clocks, fake_tmux_scenario
+):
+    fake_tmux_scenario.update(send_delay=1)
+
+    with connect(expiring_client) as websocket:
+        websocket.send_text(json.dumps(open_message(mode="control")))
+        read_ready_and_the_screen(websocket)
+        send_input(websocket, "antes-de-vencer")
+        send_input(websocket, "na-fila")
+        clocks[0].advance(28_800)
+        frames = Frames(websocket).until(lambda f: False)
+    time.sleep(1.5)
+
+    assert frames.closed_with == 4402
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_after_expiring_nothing_answers_and_entering_again_counts_from_then(
+    expiring_client, clocks
+):
+    clocks[0].advance(28_800)
+
+    assert expiring_client.get(ACCESS).status_code == 401
+    assert expiring_client.get(SESSIONS).status_code == 401
+    assert sign_in(expiring_client).json() == {"expires_in": 28_800}
+    clocks[0].advance(100)
+    assert expiring_client.get(ACCESS).json() == {"expires_in": 28_700}
+
+
+def test_a_restarted_server_refuses_the_old_access_everywhere(
+    config, terminal_client, fake_tmux, fake_tmux_scenario
+):
+    old = access_cookie(terminal_client)
+    restarted = TerminalAccess(
+        enabled=True, token="outro-token-" + "y" * 31, allowed_origins=LOCAL_ORIGINS
+    )
+    app = FastAPI()
+    add_terminal_routes(app, config, restarted, Tmux(str(fake_tmux)), logins=Logins())
+    client = TestClient(app, base_url="http://127.0.0.1")
+    use_old_cookie(client, old)
+
+    assert client.get(ACCESS).status_code == 401
+    assert client.get(SESSIONS).status_code == 401
+    with connect(client) as websocket:
+        websocket.send_text(json.dumps(open_message()))
+        frames = Frames(websocket).until(lambda f: False)
+    assert frames.closed_with == 4401
+    assert fake_tmux_scenario.attached() == []

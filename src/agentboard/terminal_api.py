@@ -15,6 +15,7 @@ ACCESS_COOKIE = "agentboard_access"
 LOGIN_MAX_BYTES = 1024
 FIRST_MESSAGE_SECONDS = 5
 CHECK_SECONDS = 2
+EXPIRY_CHECK_SECONDS = 1
 FIRST_MESSAGE_MAX_BYTES = 1024
 OPEN_FIELDS = {"type", "project", "session"}
 # `mode` é opcional: quem não o manda é uma conexão só de ver, como na 005, e não ouve nada novo
@@ -23,6 +24,7 @@ CLOSE_NORMAL = 1000
 CLOSE_POLICY = 1008
 CLOSE_BAD_FIRST_MESSAGE = 4400
 CLOSE_NO_ACCESS = 4401
+CLOSE_ACCESS_EXPIRED = 4402
 CLOSE_ACCESS_ENDED = 4410
 CLOSE_NOT_FOUND = 4404
 CLOSE_TMUX_FAILED = 4500
@@ -183,6 +185,7 @@ def add_terminal_routes(
     first_message_seconds=FIRST_MESSAGE_SECONDS,
     check_seconds=CHECK_SECONDS,
     logins=None,
+    expiry_check_seconds=EXPIRY_CHECK_SECONDS,
 ):
     if logins is None:
         logins = Logins()
@@ -282,10 +285,19 @@ def add_terminal_routes(
             return
         ending = asyncio.get_running_loop().create_future()
         logins.attach(login, ending)
+        expiry = asyncio.create_task(end_when_expired(login, ending))
         try:
             await serve_session(websocket, fields, ending)
         finally:
             logins.detach(login, ending)
+            await stop_tasks(expiry)
+
+    # o acesso vence sem pedido nenhum: cada conexão confere o seu, e fecha sozinha
+    async def end_when_expired(login, ending):
+        while not ending.done():
+            await asyncio.sleep(expiry_check_seconds)
+            if logins.has_expired(login):
+                end_connections([ending], CLOSE_ACCESS_EXPIRED)
 
     async def serve_session(websocket, fields, ending):
         # a lista é lida de novo agora: o servidor só age numa sessão que o tmux acabou de listar

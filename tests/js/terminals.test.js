@@ -268,6 +268,9 @@ function fakePanel({
         "a lista não leva token",
       );
       calls.sessions.push({ project });
+      if (state.offline) {
+        throw new Error("sem rede");
+      }
       if (state.sessionsStatus === 401) {
         state.signedIn = false;
       }
@@ -455,6 +458,43 @@ test("another tab entering shows the sessions without typing anything here", asy
   assert.equal(fake.elements.session.hidden, false);
   assert.deepEqual(fake.calls.sessions, [{ project: "api" }]);
   assert.deepEqual(fake.logins(), []);
+});
+
+test("a 401 after the server stopped answering says the server was restarted", async () => {
+  const fake = fakePanel({ signedIn: true });
+  const panel = createTerminalPanel(fake.options);
+  await openAndSettle(panel, "api");
+
+  fake.state.offline = true;
+  fake.timers.fireNextPoll();
+  await settle();
+  fake.state.offline = false;
+  fake.state.sessionsStatus = 401;
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.equal(fake.elements.frame.getAttribute("src"), "about:blank");
+  assert.equal(fake.elements.form.hidden, false);
+  assert.equal(fake.elements.error.textContent, REASON_TEXTS.restarted);
+});
+
+test("a 401 with the server answering all along does not say it was restarted", async () => {
+  const fake = fakePanel({ signedIn: true });
+  const panel = createTerminalPanel(fake.options);
+  await openAndSettle(panel, "api");
+
+  fake.state.offline = true;
+  fake.timers.fireNextPoll();
+  await settle();
+  fake.state.offline = false;
+  fake.timers.fireNextPoll();
+  await settle();
+  fake.state.sessionsStatus = 401;
+  fake.timers.fireNextPoll();
+  await settle();
+
+  assert.equal(fake.elements.form.hidden, false);
+  assert.equal(fake.elements.error.textContent, REASON_TEXTS.ended);
 });
 
 test("a change of the access with the panel closed does nothing", async () => {

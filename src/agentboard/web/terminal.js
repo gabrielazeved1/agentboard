@@ -5,6 +5,7 @@ import {
   openFullscreen,
   parseLink,
   reactToAccess,
+  refusalReason,
   windowTitle,
 } from "./terminal-link.js";
 import {
@@ -46,7 +47,7 @@ const accessLeave = document.getElementById("access-leave");
 
 // o acesso é um cookie do servidor, que esta página nem lê: ela não guarda token nenhum
 const access = createAccess({});
-let current = { project: null, session: null, state: "connecting" };
+let current = { project: null, session: null, state: "connecting", wasLive: false };
 let socket = null;
 let terminal = null;
 let unbindKeyboard = null;
@@ -73,6 +74,7 @@ const keyboardModel = createKeyboardModel(showKeyboardState);
 
 function setState(state) {
   current.state = state;
+  current.wasLive ||= state === "live";
   // fora do projeto usa o mesmo contorno duplo de encerrada, com texto próprio
   document.body.dataset.state = state === "left" ? "ended" : state;
   stateLabel.textContent = STATE_TEXTS[state];
@@ -184,11 +186,8 @@ function askToEnter(reason) {
   }
 }
 
-// a primeira conexão recusada só pede o token. vencido e encerrado dizem o motivo
-const SOCKET_REASONS = { refused: null, expired: "expired", ended: "ended" };
-
 function onAccessRefused(socketReason) {
-  const reason = SOCKET_REASONS[socketReason];
+  const reason = refusalReason({ socketReason, wasLive: current.wasLive });
   askToEnter(reason);
   access.lose(reason ?? "ended");
 }
@@ -231,7 +230,7 @@ function stopCurrent() {
 
 async function start(project, session) {
   stopCurrent();
-  const asked = { project, session, state: "connecting" };
+  const asked = { project, session, state: "connecting", wasLive: false };
   current = asked;
   document.title = windowTitle(project, session);
   nameLabel.textContent = `${project} · ${session}`;

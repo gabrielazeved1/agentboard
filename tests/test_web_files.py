@@ -939,3 +939,21 @@ def test_a_session_that_is_not_found_gets_its_own_message_in_portuguese():
     assert "4404: MESSAGES.sessionGone" in script
     assert "4403: MESSAGES.disabled" in script
     assert "Esta sessão do tmux não foi encontrada." in texts
+
+
+def test_the_keyboard_script_keeps_nothing():
+    script = read_web_file("terminal-keyboard.js")
+
+    for word in [
+        "localStorage",
+        "sessionStorage",
+        "document.cookie",
+        "history.",
+        "console.",
+        "innerHTML",
+        "location",
+        "JSON.stringify",
+    ]:
+        assert word not in script, word
+    # nenhuma variável do módulo guarda o que se digita: no nível do arquivo só há constantes
+    assert not re.findall(r"^(?:let|var)\b", script, re.MULTILINE)

@@ -542,3 +542,23 @@ test("two projects and two sessions give their own texts in every state", () => 
     }
   }
 });
+
+test("only what is typed in typing is sent, and nothing typed stays in the model", () => {
+  const context = keyboardSetup();
+  context.terminal.emit("SEGREDO-ESPERANDO");
+  context.model.setConnection("live");
+  context.model.setControl("off");
+  context.terminal.emit("SEGREDO-SO-VER");
+  context.model.setControl("on");
+  context.terminal.emit("SEGREDO-SEM-FOCO");
+  context.terminal.textarea.dispatch("focus");
+  context.terminal.emit("enviado");
+  context.model.setConnection("stale");
+  context.terminal.emit("SEGREDO-SEM-CONEXAO");
+
+  assert.deepEqual(context.sent, ["enviado"]);
+  const kept = JSON.stringify([Object.keys(context.model), context.model.state()]);
+  for (const text of ["SEGREDO", "enviado"]) {
+    assert.equal(kept.includes(text), false, text);
+  }
+});

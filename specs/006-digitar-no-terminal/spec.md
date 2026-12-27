@@ -8,6 +8,8 @@
 
 **Input**: User description: "Na aba do terminal, digito direto nele, como num terminal normal (o painel continua só para ver): Enter, Esc, setas, Tab e Ctrl+C funcionam, sem caixa separada para comandos. Só funciona com uma opção própria ao iniciar o servidor, além da que liga a visualização, e com o mesmo token. A tela mostra com clareza em qual projeto e sessão estou digitando. O que digito não é gravado em disco nem em log."
 
+**Atualização (feature 007)**: a feature 007 (`specs/007-entrar-uma-vez`, FR-024) substitui, no FR-011 e no FR-020 desta spec, "o token" por "o acesso aberto com o token". O resto continua valendo.
+
 ## User Scenarios & Testing *(mandatory)*
 
 Neste texto, "aba do terminal" é a aba de tela cheia da feature 005, em que o terminal de uma sessão ocupa a página toda. "Painel da pasta" é o terminal pequeno que aparece ao clicar numa pasta. O painel da pasta continua só para ver.

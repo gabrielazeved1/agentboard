@@ -18,6 +18,7 @@ WebSocket) e o xterm.js, copiado para `src/cidadolandia/web` sem CDN (licença e
 - Rodar: `.venv/bin/python -m cidadolandia --config cidadolandia.toml` (copie `cidadolandia.example.toml`)
 - Rodar com os terminais: acrescente `--view-terminals`. O servidor gera um token a cada início e mostra na tela
   do terminal o link `http://127.0.0.1:<porta>/#token=…`
+- Rodar com o controle (digitar na aba do terminal): acrescente `--control-terminals` a `--view-terminals`. Sozinha, ela não faz nada
 - Testar: `.venv/bin/pytest`
 - Testar a tela: `node --test "tests/js/*.test.js"` (precisa do Node 22.7 ou mais novo)
 - Ver a tela: `http://127.0.0.1:8765/` com o servidor rodando (a porta é a da configuração)
@@ -27,12 +28,16 @@ WebSocket) e o xterm.js, copiado para `src/cidadolandia/web` sem CDN (licença e
 
 - Ver os painéis do tmux e controlá-los são opções separadas, e as duas vêm desligadas por padrão.
   Ver liga só com `--view-terminals`, e a visualização é somente leitura (`tmux attach -r`).
-- Todo pedido de terminal leva token (na primeira mensagem, no WebSocket), e o servidor confere Host e Origin.
+  Controlar liga só com `--control-terminals` (e exige `--view-terminals`). Só a aba de tela cheia digita, com o terminal em foco:
+  o texto vai ao tmux por `send-keys -l`, em `keyboard.py`, e a visualização continua somente leitura (`tmux attach -r`).
+  O painel da pasta nunca envia nada.
+- Todo pedido de terminal leva token (na primeira mensagem, no WebSocket; o controle usa o mesmo token), e o servidor
+  confere Host e Origin.
 - `terminal.html` é a única página com política de segurança mais frouxa (só `style-src 'unsafe-inline'` e
   `connect-src` para o WebSocket da própria porta). O resto fica com `default-src 'self'`.
 - O servidor só age em painéis que ele mesmo listou.
 - Nenhum comando passa por shell: o tmux é chamado com lista de argumentos.
-- Conteúdo de terminal e o token nunca são gravados em disco nem em log. O token vive na memória do servidor e,
+- Conteúdo de terminal, o que se digita e o token nunca são gravados em disco nem em log. O token vive na memória do servidor e,
   na página, numa variável (nunca em armazenamento, cookie ou endereço).
 - O servidor aceita conexões apenas da própria máquina (127.0.0.1).
 - Não gravar código, comandos nem segredos vindos dos eventos.

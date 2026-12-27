@@ -18,6 +18,14 @@ Tudo isto é plano. Nenhum teste foi alterado ou escrito ainda.
 | `test_no_script_listens_to_what_the_user_types_or_pastes`: nenhuma das 11 palavras (`onData`, `onBinary`, `onKey`, `keydown`, `keypress`, `keyup`, `paste`, `wheel`, `contenteditable`, `beforeinput`, `execCommand`) em nenhum script próprio | as mesmas 11 continuam proibidas em **todos** os scripts, com uma exceção nomeada: `terminal-keyboard.js` pode ter `onData`, `keydown`, `paste` e `wheel`. `onBinary`, `onKey`, `keypress`, `keyup`, `contenteditable`, `beforeinput` e `execCommand` seguem proibidas também nele. O `main.js` mantém a sua exceção de `keydown` (Enter e Espaço na pasta). Novo, no mesmo teste: `terminal-keyboard.js` é o **único** arquivo que cita `.paste(`, `attachCustomWheelEventHandler` e `attachCustomKeyEventHandler` | igual para todos os outros arquivos, **uma** exceção nomeada, e mais estrito dentro dela |
 | `test_the_terminal_script_makes_the_terminal_read_only`: `disableStdin: true` no `terminal.js` | `disableStdin: !control` (a página só deixa o xterm emitir dados quando o controle está ligado **e** a aba é a de tela cheia). `scrollback: 0`, `cursorBlink: false`, `cursorInactiveStyle: "block"` continuam. `tabIndex = -1` passa a valer só sem controle. Novo no mesmo teste: o `terminal.js` não tem `onData`, não chama `sendInput` e só liga o teclado quando `document.body.dataset.mode === "full"` | igual para o que continua, **mais estrito** sobre onde o teclado liga |
 
+### Aprovada depois, na implementação (2026-12-27)
+
+A T028 mostrou um quarto teste existente que o desenho quebra, fora de `test_web_files.py`. O usuário aprovou a troca antes de qualquer edição.
+
+| Teste de hoje | Muda para | Força |
+| --- | --- | --- |
+| `tests/js/terminal-socket.test.js`: `the module exports nothing that sends and the handle only stops`, que exige `Object.keys(handle)` igual a `["stop"]` | `the module exports nothing that sends and the handle only stops or sends input`: `Object.keys(handle)` é exatamente `["stop", "sendInput"]`. Continua conferindo que nenhum nome exportado do módulo tem `send`, `write`, `input`, `type` ou `key`, e que o token não aparece no handle. Novo: `sendInput` devolve só `true` ou `false`, nunca o socket | igual para o que é exportado e para o token, **mais estrito** sobre o que `sendInput` devolve. É a mesma regra do teste Python nº 1 acima |
+
 ## Listas que ganham um item (sem tirar nada)
 
 | Onde | O que entra |
@@ -34,7 +42,7 @@ Tudo isto é plano. Nenhum teste foi alterado ou escrito ainda.
 - `test_main.py::…ws_max_size == 2048`: vale sem `--control-terminals`.
 - `test_web_files.py`: o painel da pasta (`PANEL_TEXTS`, `readonly-tag` do `index.html`) e o `readonly-tag` estático do `terminal.html`. A página esconde a tag por script, quando o controle está ligado, sem tirá-la do HTML.
 - `test_terminal_files.py::test_the_terminal_page_only_has_the_token_form`: `#keyboard-state` é um `<span>`, e nenhum `<button>`, `<input>` nem `<form>` novo entra na página.
-- Todos os testes de `tests/js/` existentes. O `mode` só entra na mensagem de abertura quando é passado.
+- Todos os testes de `tests/js/` existentes, menos o da seção "Aprovada depois". O `mode` só entra na mensagem de abertura quando é passado.
 
 ## Testes novos
 

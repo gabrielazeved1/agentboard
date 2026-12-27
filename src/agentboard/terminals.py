@@ -29,9 +29,10 @@ def belongs_to(project, session, projects):
     return folder is not None and deepest_containing([folder], projects) == project
 
 
-# o que liga a visualização e prova quem pede. o token vive só na memória deste processo. o controle
-# (digitar na sessão) é outra opção, mas só existe junto da visualização
-@dataclass(frozen=True)
+# o que liga a visualização e prova quem pede. o token vive na memória deste processo (e no
+# arquivo do token, que `token_file.py` grava). só `rotate_token` o troca. o controle (digitar na
+# sessão) é outra opção, mas só existe junto da visualização
+@dataclass
 class TerminalAccess:
     enabled: bool = False
     token: str | None = field(default=None, repr=False)
@@ -55,6 +56,9 @@ class TerminalAccess:
             allowed_origins=origins,
             control=control,
         )
+
+    def rotate_token(self):
+        self.token = secrets.token_urlsafe(32)
 
     def accepts_token(self, candidate):
         if not self.enabled or self.token is None or not isinstance(candidate, str):

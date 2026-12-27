@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import sys
+import threading
 
 import uvicorn
 
@@ -8,6 +9,7 @@ from agentboard.api import create_app
 from agentboard.config import ConfigError, load_config
 from agentboard.terminals import TerminalAccess
 from agentboard.tmux import Tmux
+from agentboard.token_file import TokenFile, token_path_next_to
 from agentboard.tracker import Tracker
 
 # o endereço não é configurável: o servidor só aceita conexões da própria máquina
@@ -38,10 +40,12 @@ def build_server_config(config, app, control=False):
     )
 
 
-# o link com o token só aparece na tela do terminal onde o servidor foi iniciado
-def build_notice(access, port, tmux_status):
+# o link com o token só aparece na tela do terminal onde o servidor foi iniciado. o mesmo token fica
+# no arquivo, que muda junto com ele
+def build_notice(access, port, tmux_status, token_path):
     lines = [
-        f"Terminais ao vivo ligados. Abra: http://{LOOPBACK_HOST}:{port}/#token={access.token}"
+        f"Terminais ao vivo ligados. Abra: http://{LOOPBACK_HOST}:{port}/#token={access.token}",
+        f"O token também está em {token_path} (muda a cada início e a cada 8 horas).",
     ]
     if access.control:
         lines.append(CONTROL_NOTICE)
@@ -71,14 +75,27 @@ def main(argv=None, tmux=None):
         return 1
     tracker = Tracker([project.name for project in config.projects], config.silence_seconds)
     tmux = tmux or Tmux.find()
-    access, notice = TerminalAccess.disabled(), None
+    access, notice, token_file = TerminalAccess.disabled(), None, None
     if args.view_terminals:
         access = TerminalAccess.enabled_for(config.port, control=args.control_terminals)
-        notice = build_notice(access, config.port, asyncio.run(tmux.status()))
+        token_file = TokenFile(token_path_next_to(args.config), access)
+        notice = build_notice(access, config.port, asyncio.run(tmux.status()), token_file.path)
     elif args.control_terminals:
         notice = CONTROL_WITHOUT_VIEW_NOTICE
     app = create_app(config, tracker, access=access, tmux=tmux, notice=notice)
-    uvicorn.Server(build_server_config(config, app, control=access.control)).run()
+    server = uvicorn.Server(build_server_config(config, app, control=access.control))
+    if token_file is None:
+        server.run()
+        return 0
+    token_file.publish()
+    stop_rotation = threading.Event()
+    rotation = threading.Thread(target=token_file.keep_fresh, args=(stop_rotation,), daemon=True)
+    rotation.start()
+    try:
+        server.run()
+    finally:
+        stop_rotation.set()
+        token_file.remove()
     return 0
 
 

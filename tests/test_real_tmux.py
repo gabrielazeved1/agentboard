@@ -9,6 +9,7 @@ import pytest
 
 from cidadolandia.keyboard import send_literal, split_in_pieces
 from cidadolandia.tmux import Tmux
+from cidadolandia.viewer import open_viewer
 
 pytestmark = pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux não está instalado")
 
@@ -171,3 +172,20 @@ def test_a_long_text_in_pieces_arrives_whole(real_server):
 
 def test_a_session_that_does_not_exist_is_false(real_server):
     assert send("nao-existe", "oi") is False
+
+
+# a visualização deixa um cliente `attach -r` ligado à sessão enquanto se digita. sem `-c` o
+# tmux 3.8 escolhe esse cliente como alvo do send-keys e recusa com "client is read-only"
+def test_typing_works_while_the_read_only_viewer_is_attached(real_server):
+    out = start_raw_session(real_server, "cru")
+
+    async def type_while_viewing():
+        tmux = Tmux.find()
+        async with open_viewer(tmux.executable, "cru", 90, 21):
+            await asyncio.sleep(0.3)
+            clients = await tmux.run("list-clients", "-F", "#{client_flags}")
+            assert "read-only" in clients[1]
+            return await send_literal(tmux, "cru", "visto e digitado")
+
+    assert asyncio.run(type_while_viewing()) is True
+    assert received(out, b"visto e digitado") == b"visto e digitado"

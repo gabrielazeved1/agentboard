@@ -92,17 +92,19 @@ def session_exists(name):
 
 # imita o cliente do tmux: pinta a saída do cenário no tamanho do terminal que recebeu e fica
 # anotando o que chega no stdin, para o teste provar que nada chega
-# só a forma que o servidor usa: ["-t", "=nome:", "-l", "--", texto]. qualquer outra sai com 2
+# só a forma que o servidor usa: ["-c", "", "-t", "=nome:", "-l", "--", texto]. qualquer outra sai
+# com 2. o tmux de verdade recusa o send-keys sem `-c ""` quando há um cliente `attach -r` ligado
 def send_keys(scenario, arguments):
     well_formed = (
-        len(arguments) == 5
-        and arguments[0] == "-t"
-        and arguments[1].startswith("=")
-        and arguments[1].endswith(":")
-        and arguments[2:4] == ["-l", "--"]
+        len(arguments) == 7
+        and arguments[:3] == ["-c", "", "-t"]
+        and arguments[3].startswith("=")
+        and arguments[3].endswith(":")
+        and arguments[4:6] == ["-l", "--"]
     )
     if not well_formed:
         return fail(UNEXPECTED, 2)
+    arguments = arguments[2:]
     if not session_exists(arguments[1][1:-1]):
         return fail("can't find session: " + arguments[1][1:-1], 1)
     delay = scenario.get("send_delay", 0)

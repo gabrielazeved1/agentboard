@@ -55,10 +55,13 @@ class PendingFull(Exception):
 
 
 # entrega o texto como está: `-l` não deixa o tmux ler nome de tecla nem comando, e `--` impede que
-# um texto começado por hífen seja lido como opção. o texto e o erro do tmux nunca vão ao registro
+# um texto começado por hífen seja lido como opção. `-c ""` não nomeia cliente nenhum: sem ele o
+# tmux toma como alvo o cliente `attach -r` da visualização e recusa ("client is read-only").
+# o texto e o erro do tmux nunca vão ao registro
 async def send_literal(tmux, session_name, text):
+    target = f"={session_name}:"
     try:
-        code, _, _ = await tmux.run("-u", "send-keys", "-t", f"={session_name}:", "-l", "--", text)
+        code, _, _ = await tmux.run("-u", "send-keys", "-c", "", "-t", target, "-l", "--", text)
     except (TimeoutError, OSError) as error:
         logger.error("tmux send-keys failed with %s", type(error).__name__)
         return False

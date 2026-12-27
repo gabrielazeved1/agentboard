@@ -33,6 +33,15 @@ produz para cada tecla (`\x1b[A` para a seta, `\x03` para Ctrl+C, `\r` para Ente
 - *`send-keys` com nomes de teclas* (`Enter`, `Up`, `C-c`): exigiria uma tabela de teclas própria e erraria o modo de cursor da aplicação.
 - *`send-keys -H` (hexadecimal)*: só aceita ASCII, então acentos e emoji não passam.
 
+**Correção na implementação (2026-12-27)**: o teste acima foi feito sem cliente ligado à sessão. Com o cliente de ver da 005
+(`attach -r -f ignore-size`) ligado, que é sempre o caso quando se digita pela aba, o tmux 3.8a toma esse cliente como alvo do
+`send-keys` e recusa com `client is read-only`, qualquer que seja o alvo (`=nome:`, `%id`, `@id`). Com `-c ""` (nenhum cliente:
+o nome vazio não casa com cliente algum) o tmux segue sem cliente alvo e entrega ao painel. A forma final é
+`tmux -u send-keys -c "" -t =<sessão>: -l -- <texto>`. Conferido no tmux 3.8a com um cliente `-r` ligado
+(`tests/test_real_tmux.py::test_typing_works_while_the_read_only_viewer_is_attached`). O changelog do tmux não diz desde quando
+o `send-keys` aceita `-c` nem desde quando recusa cliente somente leitura: num tmux entre 3.2 e 3.7 falta conferir. Se lá o `-c`
+não existir, o envio falha, a página avisa e nada chega à sessão.
+
 ## 2. O texto aparece em `ps`
 
 O argumento do processo `tmux` pode ser lido por outros usuários da máquina enquanto o processo vive (alguns milissegundos). Para uma senha digitada
@@ -141,7 +150,7 @@ e nenhum terminal é servido (FR-009).
 
 ## 11. O tmux falso e os testes
 
-O `tests/fake_tmux.py` ganha o verbo `send-keys`: confere que o argv é exatamente `-u send-keys -t =<nome>: -l -- <texto>`, que a sessão existe, anota o texto em hexadecimal
+O `tests/fake_tmux.py` ganha o verbo `send-keys`: confere que o argv é exatamente `-u send-keys -c "" -t =<nome>: -l -- <texto>`, que a sessão existe, anota o texto em hexadecimal
 (`{"event":"keys","hex":…}`) e aceita `send_failure` e `send_delay` no cenário. O cliente de ver que ele imita continua anotando o `stdin`: o teste de que ele fica vazio vale também com digitação.
 O tmux de verdade entra em `tests/test_real_tmux.py` (já pula sem tmux): texto literal, Ctrl+B sem efeito, Ctrl+C, tamanho igual, e uma colagem acima de 16 KiB em pedaços.
 A parte de navegador (xterm de verdade: roda, mouse, colagem, foco) só se confere à mão, no quickstart, porque o xterm precisa de um DOM.

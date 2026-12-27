@@ -120,7 +120,7 @@ def test_send_literal_calls_tmux_with_exactly_these_arguments(fake_tmux, fake_tm
 
     assert delivered is True
     assert send_keys_calls(fake_tmux_scenario) == [
-        ["-u", "send-keys", "-t", "=api-dev:", "-l", "--", "ls\r"]
+        ["-u", "send-keys", "-c", "", "-t", "=api-dev:", "-l", "--", "ls\r"]
     ]
     assert fake_tmux_scenario.typed() == ["ls\r"]
 
@@ -151,7 +151,7 @@ def test_the_text_is_always_one_single_argument_equal_to_the_original(
     assert delivered is True
     (argv,) = send_keys_calls(fake_tmux_scenario)
     assert argv[-1] == text
-    assert argv[:-1] == ["-u", "send-keys", "-t", "=api-dev:", "-l", "--"]
+    assert argv[:-1] == ["-u", "send-keys", "-c", "", "-t", "=api-dev:", "-l", "--"]
     assert fake_tmux_scenario.typed() == [text]
 
 
@@ -164,7 +164,7 @@ def test_a_session_name_with_space_and_accent_is_one_argument(
 
     assert delivered is True
     assert send_keys_calls(fake_tmux_scenario) == [
-        ["-u", "send-keys", "-t", "=ação 1:", "-l", "--", "oi"]
+        ["-u", "send-keys", "-c", "", "-t", "=ação 1:", "-l", "--", "oi"]
     ]
 
 

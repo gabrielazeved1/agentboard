@@ -83,8 +83,10 @@ Sempre por `asyncio.create_subprocess_exec` com lista de argumentos, sem shell, 
 
 | Para quê | Argumentos (depois do executável `tmux`) | Limite |
 | --- | --- | --- |
-| digitar | `-u send-keys -t =<nome>: -l -- <texto>` | 2 s por pedaço |
+| digitar | `-u send-keys -c "" -t =<nome>: -l -- <texto>` | 2 s por pedaço |
 
+- `-c ""` não nomeia cliente nenhum. Sem ele o tmux toma como alvo o cliente `attach -r` da visualização, ligado à mesma sessão, e
+  recusa com `client is read-only` (medido no tmux 3.8a, ver research.md, item 1).
 - `<nome>` vem da conexão, e já foi conferido contra a lista. `<texto>` vem da mensagem. Nenhum dos dois passa por shell nem é montado numa linha de comando.
 - `-l` entrega o texto como está. `--` impede que um texto que começa com `-` seja lido como opção.
 - `-t =<nome>:` é a janela ativa, o painel ativo: o mesmo que o terminal mostra com o cursor.

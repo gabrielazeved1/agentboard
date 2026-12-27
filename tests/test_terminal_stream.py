@@ -8,7 +8,7 @@ from pathlib import Path
 
 import anyio
 import pytest
-from conftest import TERMINAL_TOKEN
+from conftest import ACCESS_COOKIE, TERMINAL_TOKEN, cookie_header, sign_in
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -41,7 +41,6 @@ def time_limit():
 def open_message(**changes):
     return {
         "type": "open",
-        "token": TERMINAL_TOKEN,
         "project": "api",
         "session": "api-dev",
         **changes,
@@ -49,7 +48,9 @@ def open_message(**changes):
 
 
 def connect(client):
-    return client.websocket_connect("/terminals/ws", headers=LOCAL_HEADERS)
+    return client.websocket_connect(
+        "/terminals/ws", headers={**LOCAL_HEADERS, **cookie_header(client)}
+    )
 
 
 def send_open(websocket, **changes):
@@ -147,22 +148,30 @@ def test_a_session_name_with_space_and_accent_is_one_argument(
     assert client["argv"] == [*ATTACH_ARGUMENTS, "=ação 1"]
 
 
+# `cookie` é o do acesso do cliente ("do acesso"), nenhum, ou um valor que o servidor não conhece
 @pytest.mark.parametrize(
-    ("changes", "code"),
+    ("changes", "cookie", "code"),
     [
-        ({"token": "errado"}, 4401),
-        ({"token": ""}, 4401),
-        ({"project": "nao-existe"}, 4404),
-        ({"session": "site-dev"}, 4404),
-        ({"session": "nao-existe"}, 4404),
-        ({"session": "api"}, 4404),
-        ({"project": "site"}, 4404),
+        ({}, None, 4401),
+        ({}, "inventado", 4401),
+        ({"token": TERMINAL_TOKEN}, "do acesso", 4400),
+        ({"project": "nao-existe"}, "do acesso", 4404),
+        ({"session": "site-dev"}, "do acesso", 4404),
+        ({"session": "nao-existe"}, "do acesso", 4404),
+        ({"session": "api"}, "do acesso", 4404),
+        ({"project": "site"}, "do acesso", 4404),
     ],
 )
 def test_a_refused_open_closes_with_the_right_code_and_shows_nothing(
-    terminal_client, fake_tmux_scenario, changes, code
+    terminal_client, fake_tmux_scenario, changes, cookie, code
 ):
-    with connect(terminal_client) as websocket:
+    headers = dict(LOCAL_HEADERS)
+    if cookie == "do acesso":
+        headers.update(cookie_header(terminal_client))
+    elif cookie is not None:
+        headers["cookie"] = f"{ACCESS_COOKIE}={cookie}"
+
+    with terminal_client.websocket_connect("/terminals/ws", headers=headers) as websocket:
         send_open(websocket, **changes)
         frames = Frames(websocket).until(lambda f: False)
 
@@ -226,6 +235,7 @@ def test_no_first_message_in_time_closes_with_400(config, tracker, terminal_acce
         app, config, terminal_access, Tmux(str(fake_tmux)), first_message_seconds=0.3
     )
     client = TestClient(app, base_url="http://127.0.0.1")
+    sign_in(client)
 
     with connect(client) as websocket:
         frames = Frames(websocket).until(lambda f: False)
@@ -233,15 +243,28 @@ def test_no_first_message_in_time_closes_with_400(config, tracker, terminal_acce
     assert frames.closed_with == 4400
 
 
-def test_the_token_is_only_accepted_in_the_first_message(terminal_client, fake_tmux_scenario):
-    url = f"/terminals/ws?token={TERMINAL_TOKEN}"
-    headers = {**LOCAL_HEADERS, "authorization": f"Bearer {TERMINAL_TOKEN}"}
+# o token certo no endereço, no cabeçalho ou na mensagem nunca dá acesso: só o cookie de quem entrou
+@pytest.mark.parametrize(
+    ("url", "extra_headers", "changes", "code"),
+    [
+        (f"/terminals/ws?token={TERMINAL_TOKEN}", {}, {}, 4401),
+        ("/terminals/ws", {"authorization": f"Bearer {TERMINAL_TOKEN}"}, {}, 4401),
+        ("/terminals/ws", {"cookie": f"token={TERMINAL_TOKEN}"}, {}, 4401),
+        ("/terminals/ws", {"cookie": f"{ACCESS_COOKIE}={TERMINAL_TOKEN}"}, {}, 4401),
+        ("/terminals/ws", {}, {"token": TERMINAL_TOKEN}, 4400),
+    ],
+)
+def test_the_access_only_comes_from_the_cookie(
+    signed_out_client, fake_tmux_scenario, url, extra_headers, changes, code
+):
+    headers = {**LOCAL_HEADERS, **extra_headers}
 
-    with terminal_client.websocket_connect(url, headers=headers) as websocket:
-        send_open(websocket, token="")
+    with signed_out_client.websocket_connect(url, headers=headers) as websocket:
+        send_open(websocket, **changes)
         frames = Frames(websocket).until(lambda f: False)
 
-    assert frames.closed_with == 4401
+    assert frames.closed_with == code
+    assert frames.texts == []
     assert fake_tmux_scenario.attached() == []
 
 
@@ -395,7 +418,9 @@ def watching_client(config, terminal_access, fake_tmux):
     add_terminal_routes(
         app, config, terminal_access, Tmux(str(fake_tmux)), check_seconds=CHECK_SECONDS
     )
-    return TestClient(app, base_url="http://127.0.0.1")
+    client = TestClient(app, base_url="http://127.0.0.1")
+    sign_in(client)
+    return client
 
 
 def resize_of(frames):

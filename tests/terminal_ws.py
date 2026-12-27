@@ -7,7 +7,7 @@ import json
 import signal
 
 import pytest
-from conftest import TERMINAL_TOKEN
+from conftest import cookie_header
 
 ORIGIN = "http://127.0.0.1:8765"
 # o cliente de teste manda "testserver" como host nos websockets, e o filtro de host o recusaria
@@ -31,7 +31,6 @@ def time_limit():
 def open_message(**changes):
     return {
         "type": "open",
-        "token": TERMINAL_TOKEN,
         "project": "api",
         "session": "api-dev",
         **changes,
@@ -39,7 +38,9 @@ def open_message(**changes):
 
 
 def connect(client):
-    return client.websocket_connect("/terminals/ws", headers=LOCAL_HEADERS)
+    return client.websocket_connect(
+        "/terminals/ws", headers={**LOCAL_HEADERS, **cookie_header(client)}
+    )
 
 
 # `mode="control"` entra como mais um campo da mensagem

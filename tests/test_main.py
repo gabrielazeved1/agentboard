@@ -205,7 +205,10 @@ def test_the_server_limits_a_websocket_message_to_2048_bytes(make_project_dir):
     assert build_server_config(config, app).ws_max_size == 2048
 
 
-CONTROL_LINE = "Controle ligado: quem tiver o token pode digitar nas sessões."
+CONTROL_LINE = (
+    "Controle ligado: quem tiver o token pode digitar nas sessões. "
+    "Quem entrar fica com acesso por 8 horas."
+)
 CONTROL_WITHOUT_VIEW = "O controle não tem efeito sem --view-terminals."
 
 

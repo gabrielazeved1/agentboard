@@ -41,7 +41,9 @@ class Event(BaseModel):
     notification_type: str | None = None
 
 
-def create_app(config, tracker, write=write_to_terminal, access=None, tmux=None, notice=None):
+def create_app(
+    config, tracker, write=write_to_terminal, access=None, tmux=None, notice=None, logins=None
+):
     access = access or TerminalAccess.disabled()
     tmux = tmux or Tmux.find()
 
@@ -104,7 +106,7 @@ def create_app(config, tracker, write=write_to_terminal, access=None, tmux=None,
     async def answer_without_favicon():
         return Response(status_code=204)
 
-    add_terminal_routes(app, config, access, tmux)
+    add_terminal_routes(app, config, access, tmux, logins=logins)
 
     # por último: as rotas acima têm prioridade sobre os arquivos da página
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

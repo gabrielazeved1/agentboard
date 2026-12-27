@@ -6,21 +6,24 @@ from fastapi.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
 from agentboard.keyboard import KeyDelivery, PendingFull, parse_input_message
+from agentboard.logins import LOGIN_SECONDS, Full, Locked, Logins, WrongToken
 from agentboard.terminals import sessions_of_project
 from agentboard.viewer import open_viewer
 
 NO_STORE = {"Cache-Control": "no-store"}
-BEARER_PREFIX = "bearer "
+ACCESS_COOKIE = "agentboard_access"
+LOGIN_MAX_BYTES = 1024
 FIRST_MESSAGE_SECONDS = 5
 CHECK_SECONDS = 2
 FIRST_MESSAGE_MAX_BYTES = 1024
-OPEN_FIELDS = {"type", "token", "project", "session"}
+OPEN_FIELDS = {"type", "project", "session"}
 # `mode` é opcional: quem não o manda é uma conexão só de ver, como na 005, e não ouve nada novo
 OPEN_MODES = {"view", "control"}
 CLOSE_NORMAL = 1000
 CLOSE_POLICY = 1008
 CLOSE_BAD_FIRST_MESSAGE = 4400
-CLOSE_BAD_TOKEN = 4401
+CLOSE_NO_ACCESS = 4401
+CLOSE_ACCESS_ENDED = 4410
 CLOSE_NOT_FOUND = 4404
 CLOSE_TMUX_FAILED = 4500
 
@@ -29,21 +32,58 @@ def refuse(status_code, detail):
     return JSONResponse(status_code=status_code, content={"detail": detail}, headers=NO_STORE)
 
 
-def bearer_token(authorization):
-    if authorization is None or not authorization.lower().startswith(BEARER_PREFIX):
-        return None
-    return authorization[len(BEARER_PREFIX) :].strip() or None
-
-
-# a ordem é fixa: desligada, origem, token. o host já foi conferido pelo filtro de host
-def refusal_for(request, access):
+# desligada, depois origem. o host já foi conferido pelo filtro de host. um POST sem Origin não é da
+# página: o navegador sempre o manda. o cookie não separa portas, então outra página da máquina
+# (outra porta) também o levaria: o Origin e o Sec-Fetch-Site, quando vêm, dizem de onde veio
+def view_refusal(request, access):
     if not access.enabled:
         return refuse(403, "visualização desligada")
     origin = request.headers.get("origin")
-    if origin is not None and not access.accepts_origin(origin):
+    required = request.method == "POST"
+    if (required or origin is not None) and not access.accepts_origin(origin):
         return refuse(403, "origem não permitida")
-    if not access.accepts_token(bearer_token(request.headers.get("authorization"))):
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        return refuse(403, "origem não permitida")
+    return None
+
+
+def media_type(request):
+    return request.headers.get("content-type", "").split(";")[0].strip().lower()
+
+
+# o corpo é lido aos pedaços e abandonado ao passar do limite, sem guardar nada além dele
+async def read_login_token(request):
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > LOGIN_MAX_BYTES:
+            return None
+    try:
+        fields = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(fields, dict) or set(fields) != {"token"}:
+        return None
+    return fields["token"] if isinstance(fields["token"], str) else None
+
+
+def end_connections(endings, code):
+    for ending in endings:
+        if not ending.done():
+            ending.set_result(code)
+
+
+def login_refusal(outcome):
+    if isinstance(outcome, Locked):
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "muitas tentativas", "retry_after": outcome.retry_after},
+            headers={**NO_STORE, "Retry-After": str(outcome.retry_after)},
+        )
+    if isinstance(outcome, WrongToken):
         return refuse(401, "token inválido")
+    if isinstance(outcome, Full):
+        return refuse(503, "muitos acessos abertos")
     return None
 
 
@@ -142,16 +182,63 @@ def add_terminal_routes(
     tmux,
     first_message_seconds=FIRST_MESSAGE_SECONDS,
     check_seconds=CHECK_SECONDS,
+    logins=None,
 ):
+    if logins is None:
+        logins = Logins()
+
     @app.get("/terminals/status")
     async def read_terminals_status():
         return JSONResponse({"enabled": access.enabled}, headers=NO_STORE)
 
-    @app.get("/terminals/sessions")
-    async def read_terminal_sessions(request: Request):
-        refusal = refusal_for(request, access)
+    # a ordem é fixa: desligada, origem, formato, trava, token, limite de acessos. o token só serve
+    # aqui: daí em diante vale o cookie, que o javascript da página não lê
+    @app.post("/terminals/login")
+    async def log_in(request: Request):
+        refusal = view_refusal(request, access)
         if refusal is not None:
             return refusal
+        if media_type(request) != "application/json":
+            return refuse(415, "pedido inválido")
+        candidate = await read_login_token(request)
+        if candidate is None:
+            return refuse(400, "pedido inválido")
+        outcome = logins.open(candidate, access.token, replacing=request.cookies.get(ACCESS_COOKIE))
+        refusal = login_refusal(outcome)
+        if refusal is not None:
+            return refusal
+        end_connections(outcome.ended, CLOSE_ACCESS_ENDED)
+        response = JSONResponse({"expires_in": outcome.expires_in}, headers=NO_STORE)
+        response.set_cookie(
+            ACCESS_COOKIE,
+            outcome.value,
+            max_age=LOGIN_SECONDS,
+            path="/terminals",
+            httponly=True,
+            samesite="strict",
+        )
+        return response
+
+    def signed_in(request):
+        return logins.find(request.cookies.get(ACCESS_COOKIE))
+
+    @app.get("/terminals/access")
+    async def read_access(request: Request):
+        refusal = view_refusal(request, access)
+        if refusal is not None:
+            return refusal
+        login = signed_in(request)
+        if login is None:
+            return refuse(401, "sem acesso")
+        return JSONResponse({"expires_in": logins.expires_in(login)}, headers=NO_STORE)
+
+    @app.get("/terminals/sessions")
+    async def read_terminal_sessions(request: Request):
+        refusal = view_refusal(request, access)
+        if refusal is not None:
+            return refusal
+        if signed_in(request) is None:
+            return refuse(401, "sem acesso")
         project = request.query_params.get("project")
         if not any(candidate.name == project for candidate in config.projects):
             return refuse(404, "projeto não encontrado")
@@ -176,9 +263,20 @@ def add_terminal_routes(
         fields = await read_open_message(websocket, first_message_seconds)
         if fields is None:
             return
-        if not access.accepts_token(fields["token"]):
-            await websocket.close(code=CLOSE_BAD_TOKEN)
+        # o acesso vem do cookie do aperto de mão, conferido depois da primeira mensagem: uma
+        # mensagem malformada continua sendo recusada antes
+        login = signed_in(websocket)
+        if login is None:
+            await websocket.close(code=CLOSE_NO_ACCESS)
             return
+        ending = asyncio.get_running_loop().create_future()
+        logins.attach(login, ending)
+        try:
+            await serve_session(websocket, fields)
+        finally:
+            logins.detach(login, ending)
+
+    async def serve_session(websocket, fields):
         # a lista é lida de novo agora: o servidor só age numa sessão que o tmux acabou de listar
         listing = await tmux.list_sessions()
         sessions = sessions_of_project(config.projects, fields["project"], listing.sessions)

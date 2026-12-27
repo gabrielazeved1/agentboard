@@ -17,7 +17,10 @@ WEBSOCKET_MAX_BYTES = 2048
 # com o controle, 20.100 caracteres cabem numa mensagem mesmo no pior caso do json (6 bytes cada)
 CONTROL_WEBSOCKET_MAX_BYTES = 131072
 CONTROL_WITHOUT_VIEW_NOTICE = "O controle não tem efeito sem --view-terminals."
-CONTROL_NOTICE = "Controle ligado: quem tiver o token pode digitar nas sessões."
+CONTROL_NOTICE = (
+    "Controle ligado: quem tiver o token pode digitar nas sessões. "
+    "Quem entrar fica com acesso por 8 horas."
+)
 TMUX_NOTICES = {
     "missing": "tmux não encontrado",
     "old": "tmux 3.2 ou mais novo é necessário",

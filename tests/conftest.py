@@ -14,7 +14,28 @@ from agentboard.tracker import Tracker
 EVENTS_DIR = Path(__file__).parent / "fixtures" / "events"
 FAKE_TMUX = Path(__file__).parent / "fake_tmux.py"
 TERMINAL_TOKEN = "token-de-teste-" + "x" * 28
-LOCAL_ORIGINS = frozenset({"http://127.0.0.1:8765", "http://localhost:8765"})
+LOCAL_ORIGIN = "http://127.0.0.1:8765"
+LOCAL_ORIGINS = frozenset({LOCAL_ORIGIN, "http://localhost:8765"})
+ACCESS_COOKIE = "agentboard_access"
+
+
+# entra como a página: o token só serve aqui, e o cliente guarda o cookie do acesso
+def sign_in(client, token=TERMINAL_TOKEN):
+    response = client.post(
+        "/terminals/login", json={"token": token}, headers={"Origin": LOCAL_ORIGIN}
+    )
+    assert response.status_code == 200, response.text
+    return response
+
+
+def access_cookie(client):
+    return client.cookies.get(ACCESS_COOKIE)
+
+
+# o cliente de teste não manda o cookie no websocket sozinho (ele usa outro host): vai à mão
+def cookie_header(client):
+    value = access_cookie(client)
+    return {} if value is None else {"cookie": f"{ACCESS_COOKIE}={value}"}
 
 
 def load_event(name, **overrides):
@@ -202,11 +223,17 @@ def control_access():
     )
 
 
+# com a visualização ligada, o cliente já entra. desligada, não há onde entrar
 @pytest.fixture
 def make_terminal_client(config, tracker):
-    def make(access, tmux):
-        app = create_app(config, tracker, write=lambda text: None, access=access, tmux=tmux)
-        return TestClient(app, base_url="http://127.0.0.1")
+    def make(access, tmux, signed_in=True, logins=None):
+        app = create_app(
+            config, tracker, write=lambda text: None, access=access, tmux=tmux, logins=logins
+        )
+        client = TestClient(app, base_url="http://127.0.0.1")
+        if signed_in and access.enabled:
+            sign_in(client)
+        return client
 
     return make
 
@@ -219,3 +246,8 @@ def terminal_client(make_terminal_client, terminal_access, fake_tmux):
 @pytest.fixture
 def control_client(make_terminal_client, control_access, fake_tmux):
     return make_terminal_client(control_access, Tmux(str(fake_tmux)))
+
+
+@pytest.fixture
+def signed_out_client(make_terminal_client, terminal_access, fake_tmux):
+    return make_terminal_client(terminal_access, Tmux(str(fake_tmux)), signed_in=False)

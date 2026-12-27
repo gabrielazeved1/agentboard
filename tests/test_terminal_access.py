@@ -2,14 +2,14 @@ import json
 import re
 
 import pytest
-from conftest import LOCAL_ORIGINS, TERMINAL_TOKEN
+from conftest import ACCESS_COOKIE, LOCAL_ORIGINS, TERMINAL_TOKEN, FakeClock, access_cookie
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
+from agentboard.logins import Logins
 from agentboard.terminals import TerminalAccess
 from agentboard.tmux import Tmux
 
-BEARER = {"Authorization": f"Bearer {TERMINAL_TOKEN}"}
 SESSIONS = "/terminals/sessions"
 
 
@@ -94,72 +94,102 @@ def test_sessions_are_refused_when_off_and_the_tmux_is_never_called(
 ):
     client = make_terminal_client(TerminalAccess.disabled(), Tmux(str(fake_tmux)))
 
-    response = client.get(
-        f"{SESSIONS}?project=api", headers={**BEARER, "Origin": "http://127.0.0.1:8765"}
-    )
+    response = client.get(f"{SESSIONS}?project=api", headers={"Origin": "http://127.0.0.1:8765"})
 
     assert response.status_code == 403
     assert response.json() == {"detail": "visualização desligada"}
     assert fake_tmux_scenario.calls() == []
 
 
+# o token certo, mandado do jeito antigo (no cabeçalho), também não dá acesso
 @pytest.mark.parametrize(
     "headers",
     [
         {},
+        {"Authorization": f"Bearer {TERMINAL_TOKEN}"},
         {"Authorization": "Bearer errado"},
         {"Authorization": f"Basic {TERMINAL_TOKEN}"},
         {"Authorization": "Bearer "},
         {"Authorization": "Bearer"},
         {"Authorization": TERMINAL_TOKEN},
+        {"Cookie": f"{ACCESS_COOKIE}=inventado"},
+        {"Cookie": f"{ACCESS_COOKIE}={TERMINAL_TOKEN}"},
     ],
 )
-def test_sessions_without_a_good_token_answer_401(terminal_client, fake_tmux_scenario, headers):
-    response = terminal_client.get(f"{SESSIONS}?project=api", headers=headers)
+def test_sessions_without_a_valid_access_answer_401(signed_out_client, fake_tmux_scenario, headers):
+    response = signed_out_client.get(f"{SESSIONS}?project=api", headers=headers)
 
     assert response.status_code == 401
-    assert response.json() == {"detail": "token inválido"}
+    assert response.json() == {"detail": "sem acesso"}
     assert fake_tmux_scenario.calls() == []
 
 
-def test_sessions_from_another_site_are_refused_even_with_the_token(
-    terminal_client, fake_tmux_scenario
+def test_sessions_with_an_expired_access_answer_401(
+    make_terminal_client, terminal_access, fake_tmux, fake_tmux_scenario
 ):
-    response = terminal_client.get(
-        f"{SESSIONS}?project=api", headers={**BEARER, "Origin": "https://exemplo.com"}
-    )
+    monotonic = FakeClock()
+    logins = Logins(clock=monotonic, wall_clock=FakeClock(start=1_800_000_000.0))
+    client = make_terminal_client(terminal_access, Tmux(str(fake_tmux)), logins=logins)
+    monotonic.advance(28_800)
+
+    response = client.get(f"{SESSIONS}?project=api")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "sem acesso"}
+    assert fake_tmux_scenario.calls() == []
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "https://exemplo.com"},
+        {"Origin": "http://127.0.0.1:3000"},
+        {"Origin": "http://localhost:3000"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "none"},
+        {"Origin": "http://127.0.0.1:8765", "Sec-Fetch-Site": "same-site"},
+    ],
+)
+def test_sessions_from_another_site_are_refused_even_with_a_valid_access(
+    terminal_client, fake_tmux_scenario, headers
+):
+    response = terminal_client.get(f"{SESSIONS}?project=api", headers=headers)
 
     assert response.status_code == 403
     assert response.json() == {"detail": "origem não permitida"}
     assert fake_tmux_scenario.calls() == []
 
 
-@pytest.mark.parametrize("origin", ["http://127.0.0.1:8765", "http://localhost:8765", None])
-def test_sessions_from_the_own_page_or_without_origin_go_on(terminal_client, origin):
-    headers = dict(BEARER)
-    if origin:
-        headers["Origin"] = origin
-
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "http://127.0.0.1:8765"},
+        {"Origin": "http://localhost:8765"},
+        {},
+        {"Sec-Fetch-Site": "same-origin"},
+        {"Origin": "http://127.0.0.1:8765", "Sec-Fetch-Site": "same-origin"},
+    ],
+)
+def test_sessions_from_the_own_page_or_without_origin_go_on(terminal_client, headers):
     assert terminal_client.get(f"{SESSIONS}?project=api", headers=headers).status_code == 200
 
 
 def test_sessions_with_a_host_that_is_not_local_answer_400(terminal_client):
-    response = terminal_client.get(
-        f"{SESSIONS}?project=api", headers={**BEARER, "Host": "evil.com"}
-    )
+    response = terminal_client.get(f"{SESSIONS}?project=api", headers={"Host": "evil.com"})
 
     assert response.status_code == 400
 
 
-def test_an_unknown_project_answers_404_with_the_right_token(terminal_client):
-    response = terminal_client.get(f"{SESSIONS}?project=nao-existe", headers=BEARER)
+def test_an_unknown_project_answers_404_with_a_valid_access(terminal_client):
+    response = terminal_client.get(f"{SESSIONS}?project=nao-existe")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "projeto não encontrado"}
 
 
 def test_sessions_without_the_project_parameter_answer_404(terminal_client):
-    response = terminal_client.get(SESSIONS, headers=BEARER)
+    response = terminal_client.get(SESSIONS)
 
     assert response.status_code == 404
     assert response.json() == {"detail": "projeto não encontrado"}
@@ -167,7 +197,7 @@ def test_sessions_without_the_project_parameter_answer_404(terminal_client):
 
 def test_the_checks_go_in_a_fixed_order(make_terminal_client, terminal_access, fake_tmux):
     off = make_terminal_client(TerminalAccess.disabled(), Tmux(str(fake_tmux)))
-    on = make_terminal_client(terminal_access, Tmux(str(fake_tmux)))
+    on = make_terminal_client(terminal_access, Tmux(str(fake_tmux)), signed_in=False)
     bad_origin = {"Origin": "https://exemplo.com"}
 
     assert off.get(f"{SESSIONS}?project=api", headers=bad_origin).json() == {
@@ -178,7 +208,7 @@ def test_the_checks_go_in_a_fixed_order(make_terminal_client, terminal_access, f
     }
     assert on.get(
         f"{SESSIONS}?project=api", headers={"Origin": "http://127.0.0.1:8765"}
-    ).json() == {"detail": "token inválido"}
+    ).json() == {"detail": "sem acesso"}
     assert (
         on.get(f"{SESSIONS}?project=nao-existe", headers=bad_origin).json()["detail"]
         == "origem não permitida"
@@ -188,7 +218,7 @@ def test_the_checks_go_in_a_fixed_order(make_terminal_client, terminal_access, f
 def test_sessions_list_only_the_ones_of_the_project_in_the_order_of_the_tmux(
     terminal_client, api_dir, tmp_path
 ):
-    response = terminal_client.get(f"{SESSIONS}?project=api", headers=BEARER)
+    response = terminal_client.get(f"{SESSIONS}?project=api")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -204,7 +234,7 @@ def test_sessions_list_only_the_ones_of_the_project_in_the_order_of_the_tmux(
 
 
 def test_sessions_of_another_project_do_not_leak(terminal_client):
-    response = terminal_client.get(f"{SESSIONS}?project=site", headers=BEARER)
+    response = terminal_client.get(f"{SESSIONS}?project=site")
 
     assert [s["name"] for s in response.json()["sessions"]] == ["site-dev"]
 
@@ -212,7 +242,7 @@ def test_sessions_of_another_project_do_not_leak(terminal_client):
 def test_sessions_without_a_tmux_server(terminal_client, fake_tmux_scenario):
     fake_tmux_scenario.update(server=False)
 
-    response = terminal_client.get(f"{SESSIONS}?project=api", headers=BEARER)
+    response = terminal_client.get(f"{SESSIONS}?project=api")
 
     assert response.status_code == 200
     assert response.json() == {"tmux": "no_server", "sessions": []}
@@ -221,7 +251,7 @@ def test_sessions_without_a_tmux_server(terminal_client, fake_tmux_scenario):
 def test_sessions_with_an_old_tmux(terminal_client, fake_tmux_scenario):
     fake_tmux_scenario.update(version="tmux 3.1")
 
-    response = terminal_client.get(f"{SESSIONS}?project=api", headers=BEARER)
+    response = terminal_client.get(f"{SESSIONS}?project=api")
 
     assert response.json() == {"tmux": "old", "sessions": []}
 
@@ -229,28 +259,32 @@ def test_sessions_with_an_old_tmux(terminal_client, fake_tmux_scenario):
 def test_sessions_without_the_tmux_program(make_terminal_client, terminal_access):
     client = make_terminal_client(terminal_access, Tmux(None))
 
-    response = client.get(f"{SESSIONS}?project=api", headers=BEARER)
+    response = client.get(f"{SESSIONS}?project=api")
 
     assert response.json() == {"tmux": "missing", "sessions": []}
 
 
-def test_the_error_bodies_never_repeat_the_request(terminal_client):
+def test_the_error_bodies_never_repeat_the_request(terminal_client, signed_out_client):
     attack = "<script>alert(1)</script>"
     secret = "SEGREDO-NAO-REPETIR"
+    value = access_cookie(terminal_client)
 
     answers = [
-        terminal_client.get(f"{SESSIONS}?project={attack}", headers=BEARER),
-        terminal_client.get(
+        terminal_client.get(f"{SESSIONS}?project={attack}"),
+        signed_out_client.get(
             f"{SESSIONS}?project={attack}", headers={"Authorization": f"Bearer {secret}"}
         ),
-        terminal_client.get(
-            f"{SESSIONS}?project=api", headers={**BEARER, "Origin": f"https://{secret}.com"}
+        signed_out_client.get(
+            f"{SESSIONS}?project={attack}", headers={"Cookie": f"{ACCESS_COOKIE}={secret}"}
         ),
+        terminal_client.get(f"{SESSIONS}?project=api", headers={"Origin": f"https://{secret}.com"}),
     ]
 
     for answer in answers:
         assert attack not in answer.text
         assert secret not in answer.text
+        assert value not in answer.text
+        assert value not in str(answer.headers)
         assert "script" not in answer.text
 
 
@@ -260,8 +294,8 @@ HOST = {"host": "127.0.0.1"}
 REFUSED_HANDSHAKE = (WebSocketDisconnect, WebSocketDenialResponse)
 
 
-def open_text(token=TERMINAL_TOKEN):
-    return json.dumps({"type": "open", "token": token, "project": "api", "session": "api-dev"})
+def open_text():
+    return json.dumps({"type": "open", "project": "api", "session": "api-dev"})
 
 
 def test_the_websocket_is_refused_when_off_and_the_tmux_is_never_called(
@@ -305,7 +339,8 @@ def test_the_websocket_handshake_goes_on_with_the_pages_own_origin(terminal_clie
     with terminal_client.websocket_connect(
         "/terminals/ws", headers={**HOST, "origin": origin}
     ) as socket:
-        socket.send_text(open_text(token="errado"))
+        # sem o cookie do acesso, a conversa chega até a conferência dele
+        socket.send_text(open_text())
         closed = socket.receive()
 
     assert closed == {"type": "websocket.close", "code": 4401, "reason": ""}

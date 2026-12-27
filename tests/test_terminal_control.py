@@ -4,7 +4,7 @@ import signal
 import time
 
 import pytest
-from conftest import LOCAL_ORIGINS, post_event
+from conftest import ACCESS_COOKIE, LOCAL_ORIGINS, cookie_header, post_event, sign_in
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
@@ -127,21 +127,28 @@ def test_an_input_that_the_connection_may_not_send_closes_with_1008_and_reaches_
     assert fake_tmux_scenario.typed() == []
 
 
+# `cookie` é o do acesso do cliente ("do acesso"), nenhum, ou um valor que o servidor não conhece
 @pytest.mark.parametrize(
-    ("changes", "code"),
+    ("changes", "cookie", "code"),
     [
-        ({"token": "errado"}, 4401),
-        ({"token": ""}, 4401),
-        ({"project": "nao-existe"}, 4404),
-        ({"session": "nao-existe"}, 4404),
-        ({"session": "site-dev"}, 4404),
-        ({"project": "site"}, 4404),
+        ({}, None, 4401),
+        ({}, "inventado", 4401),
+        ({"project": "nao-existe"}, "do acesso", 4404),
+        ({"session": "nao-existe"}, "do acesso", 4404),
+        ({"session": "site-dev"}, "do acesso", 4404),
+        ({"project": "site"}, "do acesso", 4404),
     ],
 )
 def test_the_same_refusals_of_the_view_apply_to_the_control(
-    control_client, fake_tmux_scenario, changes, code
+    control_client, fake_tmux_scenario, changes, cookie, code
 ):
-    with connect(control_client) as websocket:
+    headers = dict(LOCAL_HEADERS)
+    if cookie == "do acesso":
+        headers.update(cookie_header(control_client))
+    elif cookie is not None:
+        headers["cookie"] = f"{ACCESS_COOKIE}={cookie}"
+
+    with control_client.websocket_connect("/terminals/ws", headers=headers) as websocket:
         send_open(websocket, mode="control", **changes)
         frames = Frames(websocket).until(lambda f: False)
 
@@ -178,8 +185,9 @@ def test_the_control_is_refused_with_a_host_that_is_not_local(control_client, fa
 
 
 def test_the_pages_own_origin_and_host_go_on_to_the_open_message(control_client):
+    # sem o cookie do acesso, a conversa chega até a conferência dele
     with control_client.websocket_connect("/terminals/ws", headers=LOCAL_HEADERS) as websocket:
-        send_open(websocket, mode="control", token="errado")
+        send_open(websocket, mode="control")
         closed = websocket.receive()
 
     assert closed == {"type": "websocket.close", "code": 4401, "reason": ""}
@@ -209,7 +217,9 @@ def make_watching_control_client(config, control_access, fake_tmux):
         add_terminal_routes(
             app, config, control_access, Tmux(str(fake_tmux)), check_seconds=check_seconds
         )
-        return TestClient(app, base_url="http://127.0.0.1")
+        client = TestClient(app, base_url="http://127.0.0.1")
+        sign_in(client)
+        return client
 
     return make
 
@@ -604,17 +614,20 @@ def test_a_new_connection_gets_nothing_of_what_the_old_one_typed(
     assert fake_tmux_scenario.typed() == ["da-nova"]
 
 
-def test_a_restarted_server_with_another_token_refuses_the_old_one_and_takes_no_keys(
-    config, fake_tmux, fake_tmux_scenario
+def test_a_restarted_server_with_another_token_refuses_the_old_access_and_takes_no_keys(
+    config, control_client, fake_tmux, fake_tmux_scenario
 ):
+    old_cookie = cookie_header(control_client)
     restarted = TerminalAccess(
         enabled=True, token="outro-token-" + "y" * 31, allowed_origins=LOCAL_ORIGINS, control=True
     )
     app = FastAPI()
     add_terminal_routes(app, config, restarted, Tmux(str(fake_tmux)))
     client = TestClient(app, base_url="http://127.0.0.1")
+    headers = {**LOCAL_HEADERS, **old_cookie}
 
-    with connect(client) as websocket:
+    assert old_cookie
+    with client.websocket_connect("/terminals/ws", headers=headers) as websocket:
         send_open(websocket, mode="control")
         send_input(websocket, "sem-token-novo")
         frames = Frames(websocket).until(lambda f: False)

@@ -4,19 +4,20 @@ import os
 import time
 from pathlib import Path
 
-from conftest import LOCAL_ORIGINS, TERMINAL_TOKEN
+from conftest import LOCAL_ORIGINS, TERMINAL_TOKEN, access_cookie, cookie_header, sign_in
 from fastapi.testclient import TestClient
 from terminal_ws import Frames, time_limit  # noqa: F401  (time_limit é uma fixture automática)
 
 from agentboard.api import create_app
 from agentboard.keyboard import KeyDelivery
+from agentboard.logins import MAX_WRONG, Logins
 from agentboard.terminals import TerminalAccess
 from agentboard.tmux import Tmux
 
 MARCADOR = "MARCADOR-NAO-GRAVAR"
 ORIGIN = "http://127.0.0.1:8765"
 LOCAL_HEADERS = {"origin": ORIGIN, "host": "127.0.0.1"}
-BEARER = {"authorization": f"Bearer {TERMINAL_TOKEN}"}
+LOGIN_HEADERS = {"origin": ORIGIN, "content-type": "application/json"}
 
 
 def files_under(*folders):
@@ -32,7 +33,6 @@ def open_message(**changes):
     return json.dumps(
         {
             "type": "open",
-            "token": TERMINAL_TOKEN,
             "project": "api",
             "session": "api-dev",
             **changes,
@@ -49,39 +49,62 @@ def read_until_the_marker(websocket):
     return received
 
 
+def log_in_with(client, token):
+    return client.post("/terminals/login", json={"token": token}, headers=LOGIN_HEADERS)
+
+
 def go_through_the_whole_flow(client, fake_tmux_scenario, api_dir):
     """percorre o fluxo inteiro e devolve tudo o que voltou por HTTP, como texto"""
     answers = []
+    # outro navegador, no mesmo servidor, sem acesso
+    stranger = TestClient(client.app, base_url="http://127.0.0.1")
 
     def keep(response):
         answers.append(response.text)
         answers.append(str(response.headers))
 
     keep(client.get("/terminals/status"))
-    keep(client.get("/terminals/sessions?project=api", headers=BEARER))
-    keep(client.get("/terminals/sessions?project=site", headers=BEARER))
-    # recusas de cada tipo
+    keep(client.get("/terminals/access"))
+    keep(log_in_with(client, "token-errado"))
+    # o Set-Cookie da entrada é o único lugar onde o valor do acesso pode estar
+    answers.append(sign_in(client).text)
+    keep(client.get("/terminals/access"))
     keep(client.get("/terminals/sessions?project=api"))
+    keep(client.get("/terminals/sessions?project=site"))
+    # recusas de cada tipo
+    keep(stranger.get("/terminals/sessions?project=api"))
+    keep(stranger.get("/terminals/access"))
+    keep(client.get("/terminals/sessions?project=api", headers={"origin": "https://x.com"}))
+    keep(client.get("/terminals/sessions?project=api", headers={"sec-fetch-site": "same-site"}))
+    keep(client.get("/terminals/sessions?project=api", headers={"host": "evil.com"}))
+    keep(client.get("/terminals/sessions?project=nao-existe"))
     keep(
-        client.get("/terminals/sessions?project=api", headers={**BEARER, "origin": "https://x.com"})
+        stranger.get(
+            "/terminals/sessions?project=api",
+            headers={"authorization": f"Bearer {TERMINAL_TOKEN}"},
+        )
     )
-    keep(client.get("/terminals/sessions?project=api", headers={**BEARER, "host": "evil.com"}))
-    keep(client.get("/terminals/sessions?project=nao-existe", headers=BEARER))
-    keep(client.get("/terminals/sessions?project=api", headers={"authorization": "Bearer errado"}))
+    keep(client.post("/terminals/login", content="lixo", headers=LOGIN_HEADERS))
 
-    with client.websocket_connect("/terminals/ws", headers=LOCAL_HEADERS) as websocket:
+    own_headers = {**LOCAL_HEADERS, **cookie_header(client)}
+    with client.websocket_connect("/terminals/ws", headers=own_headers) as websocket:
         websocket.send_text(open_message())
         read_until_the_marker(websocket)
         websocket.send_text("o que o usuário digitou")
-    for refused in (
-        open_message(token="token-errado"),
-        open_message(session="nao-existe"),
-        open_message(project="nao-existe"),
-        "isto não é json",
+    for headers, refused in (
+        (LOCAL_HEADERS, open_message()),
+        (own_headers, open_message(token=TERMINAL_TOKEN)),
+        (own_headers, open_message(session="nao-existe")),
+        (own_headers, open_message(project="nao-existe")),
+        (own_headers, "isto não é json"),
     ):
-        with client.websocket_connect("/terminals/ws", headers=LOCAL_HEADERS) as websocket:
+        with client.websocket_connect("/terminals/ws", headers=headers) as websocket:
             websocket.send_text(refused)
             websocket.receive()
+    # tentativas erradas até travar, e o token certo durante a trava
+    for _ in range(MAX_WRONG):
+        keep(log_in_with(stranger, f"errado-{MARCADOR}"))
+    keep(log_in_with(stranger, TERMINAL_TOKEN))
     # um erro forçado no tmux cujo texto de erro traz o marcador, o token e a pasta
     fake_tmux_scenario.update(
         list_failure={
@@ -89,7 +112,7 @@ def go_through_the_whole_flow(client, fake_tmux_scenario, api_dir):
             "code": 9,
         }
     )
-    keep(client.get("/terminals/sessions?project=api", headers=BEARER))
+    keep(client.get("/terminals/sessions?project=api"))
     return answers
 
 
@@ -101,8 +124,14 @@ def test_terminal_content_and_the_token_never_reach_disk_logs_screen_or_answers(
     access = TerminalAccess(enabled=True, token=TERMINAL_TOKEN, allowed_origins=frozenset({ORIGIN}))
     # a linha do token entregue à tela é a única exceção: o teste a injeta e a lê
     shown_on_screen = []
+    logins = Logins()
     app = create_app(
-        config, tracker, write=shown_on_screen.append, access=access, tmux=Tmux(str(fake_tmux))
+        config,
+        tracker,
+        write=shown_on_screen.append,
+        access=access,
+        tmux=Tmux(str(fake_tmux)),
+        logins=logins,
     )
     cwd = Path.cwd()
     before = files_under(tmp_path, cwd / "src", cwd / "tests")
@@ -112,6 +141,8 @@ def test_terminal_content_and_the_token_never_reach_disk_logs_screen_or_answers(
     with caplog.at_level(logging.DEBUG):
         with TestClient(app, base_url="http://127.0.0.1") as client:
             answers = go_through_the_whole_flow(client, fake_tmux_scenario, api_dir)
+            cookie = access_cookie(client)
+            login = logins.find(cookie)
 
     printed = capsys.readouterr()
     after = files_under(tmp_path, cwd / "src", cwd / "tests")
@@ -120,13 +151,15 @@ def test_terminal_content_and_the_token_never_reach_disk_logs_screen_or_answers(
         for path, content in after.items()
         if path != scenario_file and before.get(path) != content
     }
-    secrets = [MARCADOR, TERMINAL_TOKEN]
+    assert cookie is not None and login is not None
+    secrets = [MARCADOR, TERMINAL_TOKEN, cookie]
     everywhere = {
         "respostas HTTP": "\n".join(answers),
         "log": caplog.text,
         "stdout": printed.out,
         "stderr": printed.err,
         "repr do acesso": repr(access) + str(access),
+        "repr dos acessos": repr(logins) + str(logins) + repr(login) + str(login),
         "estado do app": repr(vars(app.state)),
         "tela": "\n".join(shown_on_screen),
     }
@@ -170,7 +203,8 @@ def test_a_tmux_that_fails_never_shows_its_error_text_to_the_browser(
     )
 
     with caplog.at_level(logging.DEBUG), TestClient(app, base_url="http://127.0.0.1") as client:
-        response = client.get("/terminals/sessions?project=api", headers=BEARER)
+        sign_in(client)
+        response = client.get("/terminals/sessions?project=api")
 
     assert response.status_code == 200
     assert response.json() == {"tmux": "no_server", "sessions": []}
@@ -189,7 +223,8 @@ def test_the_flow_touches_no_file_outside_the_test_folders(
 
     with TestClient(app, base_url="http://127.0.0.1") as client:
         client.get("/terminals/status")
-        client.get("/terminals/sessions?project=api", headers=BEARER)
+        sign_in(client)
+        client.get("/terminals/sessions?project=api")
 
     assert {name for name in os.listdir(Path.cwd())} == here
 
@@ -212,7 +247,8 @@ def wait_until(condition, seconds=3):
 
 
 def open_for_typing(client, frames_seen, **changes):
-    websocket = client.websocket_connect("/terminals/ws", headers=LOCAL_HEADERS)
+    headers = {**LOCAL_HEADERS, **cookie_header(client)}
+    websocket = client.websocket_connect("/terminals/ws", headers=headers)
     socket = websocket.__enter__()
     socket.send_text(open_message(mode="control", **changes))
     frames = Frames(socket).until(lambda f: len(f.texts) >= 2 and b"tamanho" in f.data)
@@ -270,6 +306,8 @@ def test_what_is_typed_and_the_token_never_reach_disk_logs_screen_or_frames(
 
     with caplog.at_level(logging.DEBUG):
         with TestClient(app, base_url="http://127.0.0.1") as client:
+            sign_in(client)
+            cookie = access_cookie(client)
             type_through_every_failure(client, fake_tmux_scenario, frames_seen)
             answers = [client.get("/terminals/status").text, client.get("/state").text]
 
@@ -300,10 +338,10 @@ def test_what_is_typed_and_the_token_never_reach_disk_logs_screen_or_frames(
         ),
     }
     for place, text in everywhere.items():
-        for secret in (TYPED, FAKE_PASSWORD, TERMINAL_TOKEN):
+        for secret in (TYPED, FAKE_PASSWORD, TERMINAL_TOKEN, cookie):
             assert secret not in text, f"{secret} em {place}"
     for path, content in changed_files.items():
-        for secret in (TYPED, FAKE_PASSWORD, TERMINAL_TOKEN):
+        for secret in (TYPED, FAKE_PASSWORD, TERMINAL_TOKEN, cookie):
             assert secret.encode() not in content, f"{secret} em {path}"
     assert {path.name for path in cwd.iterdir()} == before_in_cwd
     assert {"type": "input_failed"} in frames_seen[1].texts

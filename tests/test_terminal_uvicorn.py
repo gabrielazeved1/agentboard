@@ -19,7 +19,7 @@ from agentboard.terminals import TerminalAccess
 from agentboard.tmux import Tmux
 
 TOKEN = "token-do-teste-uvicorn-" + "y" * 20
-OPEN = '{"type":"open","token":"%s","project":"api","session":"api-dev"}' % TOKEN
+OPEN = '{"type":"open","project":"api","session":"api-dev"}'
 STARTUP_SECONDS = 10
 
 
@@ -69,10 +69,32 @@ def url_of(port):
     return f"ws://127.0.0.1:{port}/terminals/ws"
 
 
+# entra como a página, por HTTP com a origem local, e devolve o cookie do acesso
+def access_cookie_of(port):
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/terminals/login",
+        data=json.dumps({"token": TOKEN}).encode(),
+        headers={"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return response.headers["Set-Cookie"].split(";")[0]
+
+
+# o navegador manda o cookie do acesso no aperto de mão, como aqui
+def open_socket(port, cookie=None):
+    return connect(
+        url_of(port),
+        origin=f"http://127.0.0.1:{port}",
+        open_timeout=5,
+        additional_headers={"Cookie": cookie or access_cookie_of(port)},
+    )
+
+
 def test_the_right_origin_and_a_good_first_message_get_ready(running_server):
     port = running_server
 
-    with connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5) as websocket:
+    with open_socket(port) as websocket:
         websocket.send(OPEN)
         first = websocket.recv(timeout=5)
 
@@ -96,7 +118,7 @@ def test_no_origin_fails_the_handshake_with_403(running_server):
 def test_a_first_message_over_2048_bytes_closes_with_1009(running_server):
     port = running_server
 
-    with connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5) as websocket:
+    with open_socket(port) as websocket:
         websocket.send("x" * 3000)
         with pytest.raises(ConnectionClosed) as closed:
             websocket.recv(timeout=5)
@@ -126,7 +148,7 @@ def test_a_client_that_ignores_sigterm_is_killed_within_three_seconds(
 ):
     port = running_server
     fake_tmux_scenario.update(ignore_sigterm=True)
-    with connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5) as websocket:
+    with open_socket(port) as websocket:
         websocket.send(OPEN)
         received = b""
         while b"tamanho " not in received:
@@ -149,7 +171,7 @@ def test_a_connection_dropped_without_a_clean_close_also_ends_the_client(
     running_server, fake_tmux_scenario
 ):
     port = running_server
-    with connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5) as websocket:
+    with open_socket(port) as websocket:
         websocket.send(OPEN)
         received = b""
         while b"tamanho " not in received:
@@ -189,12 +211,8 @@ def open_terminals(port, how_many):
     opened = []
     for number in range(how_many):
         project, session = sessions[number % len(sessions)]
-        websocket = connect(
-            url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5
-        ).__enter__()
-        websocket.send(
-            json.dumps({"type": "open", "token": TOKEN, "project": project, "session": session})
-        )
+        websocket = open_socket(port).__enter__()
+        websocket.send(json.dumps({"type": "open", "project": project, "session": session}))
         websocket.recv(timeout=5)
         opened.append(websocket)
     return opened
@@ -229,12 +247,12 @@ def test_the_state_of_the_folders_keeps_updating_with_five_terminals_open(
 # --- feature 006: o controle com o Uvicorn de verdade (o TestClient ignora o ws_max_size) ---
 
 OPEN_CONTROL = json.dumps(
-    {"type": "open", "token": TOKEN, "project": "api", "session": "api-dev", "mode": "control"}
+    {"type": "open", "project": "api", "session": "api-dev", "mode": "control"}
 )
 
 
 def open_for_typing(port):
-    websocket = connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5).__enter__()
+    websocket = open_socket(port).__enter__()
     websocket.send(OPEN_CONTROL)
     texts, received = [], b""
     while len(texts) < 2 or b"tamanho " not in received:
@@ -290,7 +308,7 @@ def test_without_the_control_a_message_over_2048_bytes_still_closes_with_1009(
 ):
     port = running_server
 
-    with connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5) as websocket:
+    with open_socket(port) as websocket:
         websocket.send(OPEN_CONTROL)
         websocket.recv(timeout=5)
         websocket.send(input_of("a" * 3000))

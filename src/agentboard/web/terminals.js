@@ -1,16 +1,15 @@
-import { buildLink, openFullscreen, parseLink, stripToken } from "./terminal-link.js";
+import { REASON_TEXTS, reasonText } from "./access.js";
+import { buildLink, openFullscreen } from "./terminal-link.js";
 import { startWatcher } from "./watcher.js";
-
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]+$/;
-const TOKEN_IN_LINK = /token=([^&]*)/;
 
 export const MESSAGES = {
   disabled:
     "A visualização de terminais está desligada. Para ligar, reinicie o servidor com --view-terminals.",
-  wrongToken: "O token não confere. Copie de novo do terminal onde o servidor foi iniciado.",
+  wrongToken: REASON_TEXTS.wrong,
   tokenLabel: "Token do servidor",
-  tokenButton: "Mostrar terminal",
-  tokenHelp: "Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token.",
+  tokenButton: "Entrar",
+  tokenHelp:
+    "Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token. O acesso vale 8 horas neste navegador.",
   blocked:
     "O navegador bloqueou a abertura da aba. Permita pop-ups para este endereço e clique de novo.",
   noSession:
@@ -18,31 +17,17 @@ export const MESSAGES = {
   tmuxOld: "A visualização precisa do tmux 3.2 ou mais novo.",
   sessionGone:
     "Esta sessão do tmux não foi encontrada. Ela pode ter sido encerrada: escolha outra ou reabra a pasta.",
-  refused: "O servidor recusou o pedido deste terminal. Recarregue a página.",
+  refused: REASON_TEXTS.refused,
 };
-
-// aceita o token puro ou o link inteiro que o servidor mostra, com espaços em volta
-export function parseTokenInput(text) {
-  if (typeof text !== "string") {
-    return null;
-  }
-  const value = text.trim();
-  if (/\s/.test(value)) {
-    return null;
-  }
-  const inLink = TOKEN_IN_LINK.exec(value);
-  const candidate = inLink ? inLink[1] : value;
-  return TOKEN_PATTERN.test(candidate) ? candidate : null;
-}
 
 // qualquer outra resposta (queda, erro do servidor) deixa o quadro como está: o aviso de conexão é o da tela
 // com a resposta da lista (`answer`), o modo diz o que mostrar: as sessões, o aviso de que não há
 // nenhuma ou o de tmux antigo. sem ela, 200 só diz que a lista chegou
-export function nextPanelMode({ enabled, token, response, answer }) {
+export function nextPanelMode({ enabled, signedIn, response, answer }) {
   if (!enabled) {
     return "disabled";
   }
-  if (!token || response === 401) {
+  if (!signedIn || response === 401) {
     return "needs-token";
   }
   if (response !== 200) {
@@ -73,8 +58,8 @@ export function chooseSession(sessions, current) {
   return current ?? sessions[0]?.name ?? null;
 }
 
-export function terminalUrl({ project, session, token }) {
-  return `terminal.html${buildLink({ project, session, token, embed: true })}`;
+export function terminalUrl({ project, session }) {
+  return `terminal.html${buildLink({ project, session, embed: true })}`;
 }
 
 export async function fetchTerminalStatus(signal) {
@@ -85,26 +70,24 @@ export async function fetchTerminalStatus(signal) {
   return response.json();
 }
 
-// o token vai só no cabeçalho, nunca na URL
-export async function fetchTerminalSessions(project, token, signal) {
-  const response = await fetch(
-    `/terminals/sessions?project=${encodeURIComponent(project)}`,
-    { cache: "no-store", signal, headers: { Authorization: `Bearer ${token}` } },
-  );
+// o acesso vai no cookie, que o navegador manda sozinho: o pedido não leva nada além do projeto
+export async function fetchTerminalSessions(project, signal) {
+  const response = await fetch(`/terminals/sessions?project=${encodeURIComponent(project)}`, {
+    cache: "no-store",
+    signal,
+  });
   const data = response.ok ? await response.json() : null;
   return { status: response.status, data };
 }
 
-// o token fica só nesta variável: nunca vai ao armazenamento, ao cookie nem ao histórico
+// o quadro não guarda token nenhum: pergunta ao acesso do navegador e reage quando ele muda
 export function createTerminalPanel({
   elements,
-  readHash,
-  replaceUrl,
+  access,
   api = { fetchStatus: fetchTerminalStatus, fetchSessions: fetchTerminalSessions },
   setTimer = (callback, delay) => setTimeout(callback, delay),
   clearTimer = (timer) => clearTimeout(timer),
 }) {
-  let token = takeTokenFromAddress();
   let current = null;
   let attempt = 0;
   let controller = null;
@@ -114,16 +97,6 @@ export function createTerminalPanel({
   // nome da sessão -> o <li> do botão que está na tela
   const buttons = new Map();
 
-  // o link que o servidor mostra traz o token no endereço: guarda e tira de lá na hora
-  function takeTokenFromAddress() {
-    const hash = readHash();
-    const found = parseLink(hash).token;
-    if (found !== null) {
-      replaceUrl(stripToken(hash));
-    }
-    return found;
-  }
-
   function showMessage(text) {
     elements.message.textContent = text;
     elements.message.hidden = false;
@@ -131,10 +104,12 @@ export function createTerminalPanel({
     elements.session.hidden = true;
   }
 
-  function showTokenForm(failed) {
+  // `text` diz por que o token é pedido, ou null quando ainda não houve tentativa
+  function showTokenForm(text) {
     elements.message.hidden = true;
     elements.form.hidden = false;
-    elements.error.hidden = !failed;
+    elements.error.textContent = text ?? "";
+    elements.error.hidden = text === null;
     elements.session.hidden = true;
   }
 
@@ -160,7 +135,7 @@ export function createTerminalPanel({
   function showChosenSession() {
     elements.frame.setAttribute(
       "src",
-      terminalUrl({ project: current.project, session: chosen, token }),
+      terminalUrl({ project: current.project, session: chosen }),
     );
   }
 
@@ -223,14 +198,13 @@ export function createTerminalPanel({
     }
     const mode = nextPanelMode({
       enabled: true,
-      token,
+      signedIn: true,
       response: answer.status,
       answer: answer.data ?? undefined,
     });
     if (mode === "needs-token") {
-      token = null;
-      stopSessionsWatcher();
-      showTokenForm(true);
+      // quem mostra a tela de entrar é a reação à mudança do acesso, logo abaixo
+      access.lose();
     } else if (mode === "tmux-old") {
       clearSessions();
       showMessage(MESSAGES.tmuxOld);
@@ -254,7 +228,7 @@ export function createTerminalPanel({
 
   function watchSessions(project, mine, signal) {
     sessionsWatcher = startWatcher({
-      fetchSnapshot: () => api.fetchSessions(project, token, signal),
+      fetchSnapshot: () => api.fetchSessions(project, signal),
       parse: (answer) => answer,
       onSnapshot: (answer) => handleSessions(answer, mine),
       // sem resposta o quadro fica como está: quem avisa da queda é o banner da tela principal
@@ -278,17 +252,24 @@ export function createTerminalPanel({
     if (mine !== attempt) {
       return;
     }
-    const mode = nextPanelMode({ enabled: status.enabled, token, response: null });
+    if (status.enabled && access.state() !== "signed-in") {
+      await access.check();
+      if (mine !== attempt) {
+        return;
+      }
+    }
+    const signedIn = access.state() === "signed-in";
+    const mode = nextPanelMode({ enabled: status.enabled, signedIn, response: null });
     if (mode === "disabled") {
       showMessage(MESSAGES.disabled);
     } else if (mode === "needs-token") {
-      showTokenForm(false);
+      showTokenForm(null);
     } else {
       watchSessions(current.project, mine, signal);
     }
   }
 
-  // o iframe volta a uma página vazia: o terminal da sessão e o token no endereço dele saem da tela
+  // o iframe volta a uma página vazia: o terminal da sessão sai da tela
   function clearSessions() {
     for (const entry of buttons.values()) {
       entry.item.remove();
@@ -310,7 +291,7 @@ export function createTerminalPanel({
     return refresh(begin());
   }
 
-  // o token fica na memória: reabrir o quadro na mesma página não pede de novo
+  // o acesso é do navegador: reabrir o quadro não pede o token de novo
   function close() {
     begin();
     clearSessions();
@@ -326,23 +307,40 @@ export function createTerminalPanel({
     if (current === null || chosen === null) {
       return;
     }
-    const opened = openFullscreen({ project: current.project, session: chosen, token });
+    const opened = openFullscreen({ project: current.project, session: chosen });
     if (opened === "blocked") {
       elements.message.textContent = MESSAGES.blocked;
       elements.message.hidden = false;
     }
   });
   elements.close.addEventListener("click", close);
-  elements.form.addEventListener("submit", (event) => {
+  // o campo é limpo antes do pedido. quem entrou segue pela reação à mudança do acesso
+  elements.form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const entered = parseTokenInput(elements.input.value);
+    const typed = elements.input.value;
     elements.input.value = "";
-    if (entered === null) {
-      showTokenForm(true);
+    const outcome = await access.enter(typed);
+    if (outcome.reason !== null && current !== null) {
+      showTokenForm(reasonText(outcome));
+    }
+  });
+
+  // entrar (aqui ou noutra aba) segue para as sessões. perder o acesso fecha o terminal do quadro e
+  // pede o token com o motivo, com o foco no campo
+  access.onChange(({ state, reason }) => {
+    if (current === null) {
       return;
     }
-    token = entered;
-    refresh(begin());
+    if (state === "signed-in") {
+      if (!elements.form.hidden) {
+        refresh(begin());
+      }
+      return;
+    }
+    begin();
+    clearSessions();
+    showTokenForm(reasonText({ reason }));
+    elements.input.focus();
   });
 
   return { open, close };

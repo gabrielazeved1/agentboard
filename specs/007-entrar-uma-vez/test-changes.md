@@ -55,6 +55,14 @@ Tudo isto é plano. Nenhum teste foi alterado ou escrito ainda.
 | --- | --- | --- |
 | `test_web_files.py::test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things`: a palavra `POST` (e outras 13) proibida em todo script, com uma exceção nomeada (`WebSocket` em `terminal-socket.js`) | uma segunda exceção nomeada: `POST` só em `access.js`. Novo no mesmo teste: `access.js` tem **exatamente dois** `method: "POST"`, um para `/terminals/login` e um para `/terminals/logout`; `BroadcastChannel` só aparece em `access.js`; as outras 13 palavras (inclusive `document.cookie` e `sessionStorage`) continuam proibidas também nele | igual para todos os outros arquivos, **uma** exceção nomeada, e mais estrito dentro dela |
 
+### Achados na implementação (aprovados em 2026-12-27)
+
+| Teste de hoje | Muda para | Força |
+| --- | --- | --- |
+| `test_web_files.py::test_the_scripts_only_fetch_the_known_get_calls`: `method:` e `body:` proibidos em todo script, e a lista de sessões com `headers: { Authorization:` | a lista de sessões **sem** cabeçalho. `method:` e `body:` continuam proibidos em todos os scripts menos `access.js`, que tem exatamente dois `method: "POST"` (entrar e sair) e um único `body:`, que é `body: JSON.stringify({ token })` | igual para os outros scripts, mais estrito dentro da exceção |
+| `test_web_files.py::PANEL_TEXTS` (lista) | `Mostrar terminal` vira `Entrar` (contrato), e entra a ajuda nova com as 8 horas | lista ganha um item, um troca de texto |
+| `test_terminal_files.py::test_the_terminal_page_still_has_no_box_or_button_to_write_commands`: exatamente 1 botão | 2 botões, e o segundo é exatamente `<button id="access-leave" type="button">Sair</button>`. Continua 1 campo e 1 formulário | igual, com o botão a mais nomeado |
+
 ## D. Testes de JavaScript
 
 | Arquivo | Testes de hoje | Muda para | Força |

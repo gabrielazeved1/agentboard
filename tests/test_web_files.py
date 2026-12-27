@@ -27,6 +27,7 @@ SCRIPTS = [
     "colors.js",
     "terminals.js",
     "terminal-link.js",
+    "access.js",
     "terminal.js",
     "terminal-socket.js",
     "terminal-keyboard.js",
@@ -238,6 +239,7 @@ NAVIGATION_CONTROL_IDS = {
     "token-form",
     "token-input",
     "terminal-frame",
+    "access-leave",
 }
 CONTROL_TAG = re.compile(r"<(button|input|form|iframe)\b[^>]*>")
 
@@ -293,18 +295,34 @@ def test_the_scripts_only_fetch_the_known_get_calls():
     calls = [
         (name, call) for name, text in scripts.items() for call in re.findall(r"fetch\(", text)
     ]
-    assert sorted(name for name, _ in calls) == ["main.js", "terminals.js", "terminals.js"]
+    assert sorted(name for name, _ in calls) == [
+        "access.js",
+        "main.js",
+        "terminals.js",
+        "terminals.js",
+    ]
     assert 'fetch("/state", { cache: "no-store", signal })' in scripts["main.js"]
     terminals = scripts["terminals.js"]
     assert 'fetch("/terminals/status", { cache: "no-store", signal })' in terminals
-    assert re.search(
+    # a lista de sessões vai só com o cookie, que o navegador manda sozinho: sem cabeçalho nenhum
+    sessions = re.search(
         r"fetch\(\s*`/terminals/sessions\?project=\$\{encodeURIComponent\(project\)\}`,"
-        r"\s*\{[^}]*headers: \{ Authorization:",
+        r"\s*\{([^}]*)\}",
         terminals,
     )
+    assert sessions
+    assert re.fullmatch(r"\s*cache: \"no-store\",\s*signal,\s*", sessions.group(1))
+    # só o acesso manda algo: entrar e sair, por POST, e o token só no corpo de entrar
+    access = scripts["access.js"]
+    assert 'fetchImpl("/terminals/access", { cache: "no-store" })' in access
+    assert access.count("method:") == 2
+    assert access.count('method: "POST"') == 2
+    assert access.count("body:") == 1
+    assert "body: JSON.stringify({ token })" in access
     for name, text in scripts.items():
-        assert "method:" not in text, name
-        assert "body:" not in text, name
+        if name != "access.js":
+            assert "method:" not in text, name
+            assert "body:" not in text, name
 
 
 def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things():
@@ -324,13 +342,25 @@ def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things(
         "navigator.storage",
         "console.",
     ]
+    # as duas exceções nomeadas: o script do socket do terminal, que só abre e lê, e o do acesso,
+    # que só entra e sai
+    allowed = {("WebSocket", "terminal-socket.js"), ("POST", "access.js")}
     for path in web_files(".js"):
         text = path.read_text()
         for word in forbidden:
-            # a única exceção: o script do socket do terminal, que só abre e lê
-            if word == "WebSocket" and path.name == "terminal-socket.js":
+            if (word, path.name) in allowed:
                 continue
             assert word not in text, f"{word} em {path.name}"
+        if path.name != "access.js":
+            assert "BroadcastChannel" not in text, path.name
+    access = read_web_file("access.js")
+    assert access.count("POST") == 2
+    assert access.count('method: "POST"') == 2
+    login = access.index('"/terminals/login"')
+    logout = access.index('"/terminals/logout"')
+    posts = [match.start() for match in re.finditer(r'method: "POST"', access)]
+    assert login < posts[0] < login + 120
+    assert logout < posts[1] < logout + 120
 
 
 def test_local_storage_is_only_used_by_the_color_scripts():
@@ -664,7 +694,9 @@ PANEL_TEXTS = [
     "Fechar terminal",
     "Abrir em tela cheia",
     "Token do servidor",
-    "Mostrar terminal",
+    "Entrar",
+    "Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token. "
+    "O acesso vale 8 horas neste navegador.",
     "Somente leitura: o que você digita não chega à sessão.",
     "O token não confere. Copie de novo do terminal onde o servidor foi iniciado.",
     "A visualização de terminais está desligada. "
@@ -704,8 +736,9 @@ def test_the_socket_script_has_two_sends_the_open_message_and_the_input():
     first, second = [match.start() for match in re.finditer(r"\.send\(", socket)]
     # o primeiro continua sendo a abertura, dentro do onopen
     assert socket.index("socket.onopen = () => {") < first < socket.index("socket.onmessage")
-    assert 'socket.send(JSON.stringify({ type: "open"' in socket
+    assert 'socket.send(JSON.stringify({ type: "open", project, session, ...modeField }))' in socket
     # o segundo só existe dentro de sendInput, depois de conferir o controle e a conexão ao vivo
+    assert "token" not in socket
     send_input = function_body(socket, socket.index("sendInput(text)"))
     assert socket.index("sendInput(text)") < second < socket.index("sendInput(text)") + 400
     assert 'JSON.stringify({ type: "input", data: text })' in send_input
@@ -814,15 +847,18 @@ def test_the_fullscreen_call_has_no_noopener():
 def test_the_token_is_stripped_from_the_address():
     scripts = own_scripts()
 
-    assert "history.replaceState" in scripts["terminal.js"]
-    assert "history.replaceState" in scripts["main.js"]
-    assert "replaceUrl(" in scripts["terminals.js"]
+    # quem lê o token do endereço é o acesso: ele o tira de lá antes de mandar
+    assert "history.replaceState" in scripts["access.js"]
+    access = scripts["access.js"]
+    take = function_body(access, access.index("function takeTokenFromAddress"))
+    assert take.index("replaceUrl(") < take.index("sendToken(")
     for name, text in scripts.items():
         for word in ["history.state", "history.pushState", "location.assign", "location.replace("]:
             assert word not in text, f"{word} em {name}"
         assert not re.search(r"location\.(hash|href|search)\s*=[^=]", text), name
     for name in ("terminal.js", "terminals.js", "terminal-socket.js", "terminal-link.js"):
         assert "localStorage" not in scripts[name], name
+    assert "localStorage" not in access
 
 
 def test_the_title_is_set_with_text_only():
@@ -913,10 +949,11 @@ def test_the_terminal_page_has_the_state_and_the_connection_banner():
     assert re.search(r'<p id="connection-banner" role="alert" hidden>', page)
 
 
-def test_the_terminal_page_reacts_to_a_drop_a_refusal_and_a_refused_token():
+def test_the_terminal_page_reacts_to_a_drop_a_refusal_and_a_refused_access():
     script = read_web_file("terminal.js")
 
-    assert "onTokenRejected" in script
+    assert "onAccessRefused" in script
+    assert "onTokenRejected" not in script
     assert "onRefused" in script
     assert "banner.hidden" in script
     assert "terminal.reset()" in script and "terminal.resize(columns, rows)" in script
@@ -964,3 +1001,22 @@ def test_the_keyboard_notices_are_the_exact_portuguese_texts():
 
     assert "Texto grande demais para colar (mais de 20.000 caracteres). Nada foi enviado." in script
     assert "Não foi possível enviar o que você digitou à sessão. Nada foi reenviado." in script
+
+
+# o acesso é um cookie que o navegador manda sozinho: nenhum script leva o token num pedido ou num
+# endereço
+def test_only_the_access_script_enters_and_talks_to_the_other_tabs():
+    scripts = own_scripts()
+
+    for name, text in scripts.items():
+        if name != "access.js":
+            assert "/terminals/login" not in text, name
+            assert "/terminals/logout" not in text, name
+        assert "Authorization" not in text, name
+        assert "Bearer" not in text, name
+    for name in ("terminals.js", "terminal.js", "main.js"):
+        assert not re.search(r"token[:=]", scripts[name]), name
+    link = scripts["terminal-link.js"]
+    assert "token" not in function_body(link, link.index("export function buildLink"))
+    assert "token" not in function_body(link, link.index("export function openFullscreen"))
+    assert "new BroadcastChannel(ACCESS_CHANNEL)" in scripts["access.js"]

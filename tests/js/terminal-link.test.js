@@ -29,10 +29,11 @@ test("buildLink puts the project and the session in the fragment", () => {
   assert.equal(buildLink({ project: "api", session: "dev" }), "#project=api&session=dev");
 });
 
-test("buildLink adds the token and the embed mark only when asked", () => {
+// o acesso é do navegador: nenhum endereço que a página monta leva o token, nem se alguém o passar
+test("buildLink adds the embed mark only when asked and never a token", () => {
   assert.equal(
     buildLink({ project: "api", session: "dev", token: "abc_-9", embed: true }),
-    "#project=api&session=dev&token=abc_-9&embed=1",
+    "#project=api&session=dev&embed=1",
   );
   assert.equal(
     buildLink({ project: "api", session: "dev", embed: false }),
@@ -50,8 +51,15 @@ test("buildLink encodes every value", () => {
 test("parseLink reads what buildLink wrote, for every awkward name", () => {
   for (const project of AWKWARD_NAMES) {
     for (const session of AWKWARD_NAMES) {
-      const link = buildLink({ project, session, token: "t-0_9", embed: true });
-      assert.deepEqual(parseLink(link), { project, session, token: "t-0_9", embed: true });
+      const link = buildLink({ project, session, embed: true });
+      assert.deepEqual(parseLink(link), { project, session, token: null, embed: true });
+      // o link do servidor ainda traz o token: ele continua sendo lido, para sair do endereço
+      assert.deepEqual(parseLink(`${link}&token=t-0_9`), {
+        project,
+        session,
+        token: "t-0_9",
+        embed: true,
+      });
     }
   }
 });
@@ -114,26 +122,23 @@ test("windowTitle names the project and the session", () => {
 
 const CURRENT = { project: "api", session: "dev", state: "live" };
 
-test("applyHashChange takes the token of the fragment", () => {
+// entrar pelo link é do access.js: a troca de fragmento só decide a sessão
+test("applyHashChange leaves the token of the fragment to the access", () => {
   const result = applyHashChange({
     current: CURRENT,
-    hash: buildLink({ project: "api", session: "dev", token: "novo" }),
+    hash: "#project=api&session=dev&token=novo",
   });
 
-  assert.deepEqual(result, { token: "novo", switchTo: null, reconnect: false });
+  assert.deepEqual(result, { switchTo: null });
 });
 
 test("applyHashChange asks to switch when the session is another one", () => {
   const result = applyHashChange({
     current: CURRENT,
-    hash: buildLink({ project: "api", session: "testes", token: "t" }),
+    hash: "#project=api&session=testes&token=t",
   });
 
-  assert.deepEqual(result, {
-    token: "t",
-    switchTo: { project: "api", session: "testes" },
-    reconnect: false,
-  });
+  assert.deepEqual(result, { switchTo: { project: "api", session: "testes" } });
   assert.deepEqual(
     applyHashChange({ current: CURRENT, hash: buildLink({ project: "site", session: "dev" }) })
       .switchTo,
@@ -141,35 +146,17 @@ test("applyHashChange asks to switch when the session is another one", () => {
   );
 });
 
-test("applyHashChange reconnects only with a new token and a page that is not live", () => {
-  const hash = buildLink({ project: "api", session: "dev", token: "novo" });
+test("applyHashChange never asks to reconnect the same session, whatever its state", () => {
+  const hash = "#project=api&session=dev&token=novo";
 
-  for (const state of ["stale", "ended", "needs-token"]) {
-    const result = applyHashChange({ current: { ...CURRENT, state }, hash });
-    assert.deepEqual(result, { token: "novo", switchTo: null, reconnect: true }, state);
+  for (const state of ["stale", "ended", "needs-token", "live", "connecting"]) {
+    assert.deepEqual(applyHashChange({ current: { ...CURRENT, state }, hash }), { switchTo: null });
   }
-  for (const state of ["live", "connecting"]) {
-    assert.equal(applyHashChange({ current: { ...CURRENT, state }, hash }).reconnect, false, state);
-  }
-});
-
-test("applyHashChange does not reconnect without a token", () => {
-  const hash = buildLink({ project: "api", session: "dev" });
-
-  assert.deepEqual(applyHashChange({ current: { ...CURRENT, state: "stale" }, hash }), {
-    token: null,
-    switchTo: null,
-    reconnect: false,
-  });
 });
 
 test("applyHashChange does nothing for an empty or broken fragment", () => {
   for (const hash of ["", "#", "#project=%"]) {
-    assert.deepEqual(applyHashChange({ current: CURRENT, hash }), {
-      token: null,
-      switchTo: null,
-      reconnect: false,
-    });
+    assert.deepEqual(applyHashChange({ current: CURRENT, hash }), { switchTo: null });
   }
 });
 
@@ -196,7 +183,7 @@ test("openFullscreen opens the terminal page named after the session, with two a
   assert.equal(result, "opened");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].length, 2);
-  assert.equal(calls[0][0], "terminal.html#project=api&session=dev&token=t0k");
+  assert.equal(calls[0][0], "terminal.html#project=api&session=dev");
   assert.equal(calls[0][1], windowName("api", "dev"));
   assert.equal(win.focused, 1);
 });
@@ -204,7 +191,7 @@ test("openFullscreen opens the terminal page named after the session, with two a
 test("openFullscreen opens the whole page, never the embedded one", () => {
   const { open, calls } = fakeOpen({ focus() {} });
 
-  openFullscreen({ open, project: "api", session: "dev", token: "t" });
+  openFullscreen({ open, project: "api", session: "dev" });
 
   assert.equal(calls[0][0].includes("embed"), false);
 });
@@ -212,7 +199,7 @@ test("openFullscreen opens the whole page, never the embedded one", () => {
 test("openFullscreen says blocked, and does not throw, when the browser refuses", () => {
   const { open } = fakeOpen(null);
 
-  assert.equal(openFullscreen({ open, project: "api", session: "dev", token: "t" }), "blocked");
+  assert.equal(openFullscreen({ open, project: "api", session: "dev" }), "blocked");
 });
 
 test("the same session always gets the same tab name and others get another one", () => {
@@ -220,9 +207,9 @@ test("the same session always gets the same tab name and others get another one"
   const second = fakeOpen({ focus() {} });
   const other = fakeOpen({ focus() {} });
 
-  openFullscreen({ open: first.open, project: "api", session: "dev", token: "a" });
-  openFullscreen({ open: second.open, project: "api", session: "dev", token: "b" });
-  openFullscreen({ open: other.open, project: "api", session: "testes", token: "a" });
+  openFullscreen({ open: first.open, project: "api", session: "dev" });
+  openFullscreen({ open: second.open, project: "api", session: "dev" });
+  openFullscreen({ open: other.open, project: "api", session: "testes" });
 
   assert.equal(first.calls[0][1], second.calls[0][1]);
   assert.notEqual(first.calls[0][1], other.calls[0][1]);

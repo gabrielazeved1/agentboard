@@ -96,6 +96,11 @@ body[data-keyboard="typing"] #terminal {
   color: #111827;
 }
 
+/* na barra da tela cheia a barra de acesso fica no fim, sem a margem da tela de pastas */
+#terminal-bar #access {
+  margin: 0 0 0 auto;
+}
+
 #token-form button {
   padding: 0.375rem 0.75rem;
   border: 1px solid #111827;
@@ -125,6 +130,7 @@ body[data-mode="embed"] {
 body[data-mode="embed"] #terminal-name,
 body[data-mode="embed"] #terminal-bar .readonly-tag,
 body[data-mode="embed"] #keyboard-state,
+body[data-mode="embed"] #access,
 body[data-mode="embed"] #connection-banner {
   display: none;
 }

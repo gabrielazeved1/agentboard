@@ -67,7 +67,7 @@ function fakeTimers() {
 
 function setup(overrides = {}) {
   const sockets = [];
-  const events = { ready: [], data: [], resize: [], ended: [], state: [], rejected: [], refused: [] };
+  const events = { ready: [], data: [], resize: [], ended: [], state: [], lost: [], refused: [] };
   const handle = openTerminalSocket({
     url: "ws://127.0.0.1:8765/terminals/ws",
     createSocket: (url) => {
@@ -77,13 +77,12 @@ function setup(overrides = {}) {
     },
     project: "api",
     session: "api-dev",
-    token: TOKEN,
     onReady: (columns, rows) => events.ready.push([columns, rows]),
     onOutput: (bytes) => events.data.push(bytes),
     onResize: (columns, rows) => events.resize.push([columns, rows]),
     onEnded: () => events.ended.push(true),
     onState: (state) => events.state.push(state),
-    onTokenRejected: () => events.rejected.push(true),
+    onAccessRefused: (reason) => events.lost.push(reason),
     onRefused: (code) => events.refused.push(code),
     setTimer: () => 1,
     clearTimer: () => {},
@@ -110,18 +109,18 @@ test("socketUrl always points to the same host and port as the page", () => {
   assert.equal(socketUrl({ host: "localhost:9100" }), "ws://localhost:9100/terminals/ws");
 });
 
-test("on open it sends one text message with the four fields", () => {
-  const { socket } = setup();
+test("on open it sends one text message with the three fields and never a token", () => {
+  const { socket } = setup({ token: TOKEN });
 
   socket().open();
 
   assert.equal(socket().sent.length, 1);
   assert.deepEqual(JSON.parse(socket().sent[0]), {
     type: "open",
-    token: TOKEN,
     project: "api",
     session: "api-dev",
   });
+  assert.equal(socket().sent[0].includes(TOKEN), false);
 });
 
 test("nothing else is ever sent, whatever the server does", () => {
@@ -224,7 +223,9 @@ test("ended and refused are final: no event leaves them", () => {
 
 test("each close code becomes the event of the model", () => {
   assert.equal(eventForClose(1000), "ended");
-  assert.equal(eventForClose(4401), "token-rejected");
+  assert.equal(eventForClose(4401), "access-refused");
+  assert.equal(eventForClose(4402), "access-expired");
+  assert.equal(eventForClose(4410), "access-ended");
   for (const code of [4403, 4404, 1008, 1009, 4400]) {
     assert.equal(eventForClose(code), "refused", String(code));
   }
@@ -314,8 +315,7 @@ test("each attempt sends one open message and nothing else", () => {
   sockets.at(-1).open();
   for (const socket of sockets) {
     assert.equal(socket.sent.length, 1);
-    assert.equal(JSON.parse(socket.sent[0]).type, "open");
-    assert.equal(JSON.parse(socket.sent[0]).token, TOKEN);
+    assert.deepEqual(Object.keys(JSON.parse(socket.sent[0])), ["type", "project", "session"]);
   }
 });
 
@@ -330,22 +330,42 @@ test("4500 is a drop on the server side and also retries", () => {
   assert.equal(timers.pending().length, 1);
 });
 
-test("4401 stops the retries and tells the page the token was refused", () => {
-  const timers = fakeTimers();
-  const { socket, events } = setup(timers);
+// 4401 sem acesso, 4402 o acesso venceu, 4410 o acesso foi encerrado (Sair, ou trocado por um novo)
+for (const [code, reason] of [
+  [4401, "refused"],
+  [4402, "expired"],
+  [4410, "ended"],
+]) {
+  test(`${code} stops the retries and tells the page the access is ${reason}`, () => {
+    const timers = fakeTimers();
+    const { socket, events } = setup(timers);
 
-  socket().open();
-  socket().drop(4401);
+    socket().open();
+    socket().drop(code);
 
-  assert.equal(events.state.at(-1), "refused");
-  assert.deepEqual(events.rejected, [true]);
-  assert.deepEqual(events.refused, []);
-  assert.equal(timers.pending().length, 0);
-});
+    assert.equal(events.state.at(-1), "refused");
+    assert.deepEqual(events.lost, [reason]);
+    assert.deepEqual(events.refused, []);
+    assert.equal(timers.pending().length, 0);
+  });
 
-test("the page reconnects with the new token by opening another socket", () => {
+  test(`${code} on a terminal that was live also stops it for good`, () => {
+    const timers = fakeTimers();
+    const { socket, events } = setup(timers);
+
+    socket().open();
+    socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+    socket().drop(code);
+
+    assert.equal(events.state.at(-1), "refused");
+    assert.equal(events.lost.length, 1);
+    assert.equal(timers.pending().length, 0);
+  });
+}
+
+test("the page reconnects after entering again by opening another socket, with no token", () => {
   const sockets = [];
-  const open = (token) =>
+  const open = () =>
     openTerminalSocket({
       url: "ws://127.0.0.1:8765/terminals/ws",
       createSocket: (url) => {
@@ -355,25 +375,28 @@ test("the page reconnects with the new token by opening another socket", () => {
       },
       project: "api",
       session: "api-dev",
-      token,
       onReady() {},
       onOutput() {},
       onResize() {},
       onEnded() {},
       onState() {},
-      onTokenRejected: () => open("token-novo"),
+      onAccessRefused: () => open(),
       onRefused() {},
       setTimer: () => 1,
       clearTimer() {},
     });
 
-  open(TOKEN);
+  open();
   sockets[0].open();
   sockets[0].drop(4401);
   sockets[1].open();
 
   assert.equal(sockets.length, 2);
-  assert.equal(JSON.parse(sockets[1].sent[0]).token, "token-novo");
+  assert.deepEqual(JSON.parse(sockets[1].sent[0]), {
+    type: "open",
+    project: "api",
+    session: "api-dev",
+  });
 });
 
 for (const code of [4403, 4404, 1008, 1009, 4400]) {
@@ -386,7 +409,7 @@ for (const code of [4403, 4404, 1008, 1009, 4400]) {
 
     assert.equal(events.state.at(-1), "refused");
     assert.deepEqual(events.refused, [code]);
-    assert.deepEqual(events.rejected, []);
+    assert.deepEqual(events.lost, []);
     assert.equal(timers.pending().length, 0);
   });
 }
@@ -440,7 +463,6 @@ test("with the mode control the open message carries it", () => {
 
   assert.deepEqual(JSON.parse(socket().sent[0]), {
     type: "open",
-    token: TOKEN,
     project: "api",
     session: "api-dev",
     mode: "control",
@@ -460,12 +482,7 @@ test("without a mode the open message is the same as always, with no mode field"
 
   socket().open();
 
-  assert.deepEqual(Object.keys(JSON.parse(socket().sent[0])), [
-    "type",
-    "token",
-    "project",
-    "session",
-  ]);
+  assert.deepEqual(Object.keys(JSON.parse(socket().sent[0])), ["type", "project", "session"]);
 });
 
 test("the control frame reaches the page as true or false", () => {

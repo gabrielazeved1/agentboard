@@ -1,15 +1,13 @@
-// o fragmento (#) leva o projeto, a sessão e o token à página do terminal. o servidor nunca o recebe
+// o fragmento (#) leva o projeto e a sessão à página do terminal. o servidor nunca o recebe. o link que
+// o servidor mostra ainda traz o token: ele é lido daqui só para sair do endereço
 const NO_LINK = { project: null, session: null, token: null, embed: false };
-const RECONNECTABLE_STATES = ["stale", "ended", "needs-token"];
 
-export function buildLink({ project, session, token, embed }) {
+// o acesso é do navegador, num cookie: nenhum endereço montado aqui leva o token
+export function buildLink({ project, session, embed }) {
   const fields = [
     ["project", project],
     ["session", session],
   ];
-  if (token) {
-    fields.push(["token", token]);
-  }
   if (embed) {
     fields.push(["embed", "1"]);
   }
@@ -76,23 +74,13 @@ export function applyHashChange({ current, hash }) {
     link.session !== null &&
     (link.project !== current.project || link.session !== current.session);
   const switchTo = asksForAnotherSession ? { project: link.project, session: link.session } : null;
-  const reconnect =
-    link.token !== null && switchTo === null && RECONNECTABLE_STATES.includes(current.state);
-  return { token: link.token, switchTo, reconnect };
+  return { switchTo };
 }
 
 // o mesmo nome faz o navegador trazer à frente a aba da sessão em vez de abrir outra. a aba não é
-// isolada da página que a abriu, porque o nome só acha abas do mesmo grupo. o token vai só no fragmento
-export function openFullscreen({
-  open = (url, name) => window.open(url, name),
-  project,
-  session,
-  token,
-}) {
-  const win = open(
-    `terminal.html${buildLink({ project, session, token })}`,
-    windowName(project, session),
-  );
+// isolada da página que a abriu, porque o nome só acha abas do mesmo grupo
+export function openFullscreen({ open = (url, name) => window.open(url, name), project, session }) {
+  const win = open(`terminal.html${buildLink({ project, session })}`, windowName(project, session));
   if (!win) {
     return "blocked";
   }

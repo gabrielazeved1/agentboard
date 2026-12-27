@@ -15,14 +15,18 @@
       <span class="readonly-tag">Somente leitura</span>
       <span id="terminal-state" role="status">Conectando…</span>
       <span id="keyboard-state" role="status" tabindex="-1"></span>
+      <span id="access" hidden>
+        <span id="access-until"></span>
+        <button id="access-leave" type="button">Sair</button>
+      </span>
     </header>
     <p id="embed-hint" hidden>O controle está ligado: clique no terminal para abrir em tela cheia e digitar.</p>
     <p id="terminal-message" role="status" hidden></p>
     <form id="token-form" hidden>
       <label for="token-input">Token do servidor</label>
       <input id="token-input" type="password" autocomplete="off" spellcheck="false" required>
-      <button type="submit">Mostrar terminal</button>
-      <p class="token-help">Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token.</p>
+      <button type="submit">Entrar</button>
+      <p class="token-help">Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token. O acesso vale 8 horas neste navegador.</p>
       <p id="token-error" role="alert" hidden>O token não confere. Copie de novo do terminal onde o servidor foi iniciado.</p>
     </form>
     <div id="terminal" role="region" aria-label="Terminal, somente leitura"></div>

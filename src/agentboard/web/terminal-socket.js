@@ -2,7 +2,17 @@ const SOCKET_PATH = "/terminals/ws";
 const FIRST_RETRY_MILLISECONDS = 1000;
 const LAST_RETRY_MILLISECONDS = 8000;
 const REFUSED_CODES = new Set([4400, 4403, 4404, 1008, 1009]);
-const TOKEN_REFUSED_CODE = 4401;
+// sem acesso, acesso vencido e acesso encerrado (Sair, ou trocado por um novo): entrar de novo resolve
+const ACCESS_EVENTS = new Map([
+  [4401, "access-refused"],
+  [4402, "access-expired"],
+  [4410, "access-ended"],
+]);
+const ACCESS_REASONS = new Map([
+  ["access-refused", "refused"],
+  ["access-expired", "expired"],
+  ["access-ended", "ended"],
+]);
 const NORMAL_CLOSE_CODE = 1000;
 
 // sempre o mesmo endereço e a mesma porta da página: o terminal nunca fala com outro lugar
@@ -38,8 +48,8 @@ export function eventForClose(code) {
   if (code === NORMAL_CLOSE_CODE) {
     return "ended";
   }
-  if (code === TOKEN_REFUSED_CODE) {
-    return "token-rejected";
+  if (ACCESS_EVENTS.has(code)) {
+    return ACCESS_EVENTS.get(code);
   }
   return REFUSED_CODES.has(code) ? "refused" : "dropped";
 }
@@ -51,14 +61,13 @@ export function openTerminalSocket({
   createSocket = (address) => new WebSocket(address),
   project,
   session,
-  token,
   mode,
   onReady,
   onOutput,
   onResize,
   onEnded,
   onState,
-  onTokenRejected,
+  onAccessRefused,
   onRefused,
   onControl,
   onLeft,
@@ -109,9 +118,9 @@ export function openTerminalSocket({
     const event = eventForClose(code);
     if (event === "ended") {
       finish();
-    } else if (event === "token-rejected") {
+    } else if (ACCESS_REASONS.has(event)) {
       moveTo("refused");
-      onTokenRejected();
+      onAccessRefused(ACCESS_REASONS.get(event));
     } else if (event === "refused") {
       moveTo("refused");
       onRefused(code);
@@ -166,7 +175,7 @@ export function openTerminalSocket({
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
       if (alive()) {
-        socket.send(JSON.stringify({ type: "open", token, project, session, ...modeField }));
+        socket.send(JSON.stringify({ type: "open", project, session, ...modeField }));
       }
     };
     socket.onmessage = (event) => {

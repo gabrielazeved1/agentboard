@@ -1,3 +1,4 @@
+import { createAccess, reasonText, showAccessBar } from "./access.js";
 import { loadSavedColors, saveColors } from "./colors.js";
 import { assignColors, countByState, nextConnection, planUpdate } from "./state.js";
 import { createTerminalPanel } from "./terminals.js";
@@ -22,6 +23,15 @@ function openStorage() {
 
 const storage = openStorage();
 
+// o acesso aos terminais é um cookie do servidor, que esta página nem lê
+const access = createAccess({});
+const accessBar = document.getElementById("access");
+const accessUntil = document.getElementById("access-until");
+
+function showAccess() {
+  showAccessBar({ access, bar: accessBar, until: accessUntil });
+}
+
 const panel = createTerminalPanel({
   elements: {
     panel: document.getElementById("terminal-panel"),
@@ -37,10 +47,31 @@ const panel = createTerminalPanel({
     buttonTemplate: document.getElementById("session-template"),
     frame: document.getElementById("terminal-frame"),
   },
-  readHash: () => window.location.hash,
-  replaceUrl: (hash) =>
-    window.history.replaceState(null, "", window.location.pathname + window.location.search + hash),
+  access,
 });
+
+access.onChange(showAccess);
+
+// sem resposta, o acesso continua aberto no servidor: a barra diz que não houve conexão
+document.getElementById("access-leave").addEventListener("click", async () => {
+  const outcome = await access.leave();
+  if (outcome.reason !== null) {
+    accessUntil.textContent = reasonText(outcome);
+  }
+});
+
+// o link do servidor traz o token no endereço: ele sai de lá antes de qualquer pedido. se não confere,
+// quem já tinha acesso continua com ele, e a barra diz uma vez que o token não confere
+async function startAccess() {
+  const outcome = await access.takeTokenFromAddress();
+  if (outcome === null) {
+    await access.check();
+  }
+  showAccess();
+  if (outcome !== null && outcome.reason !== null && access.state() === "signed-in") {
+    accessUntil.textContent = reasonText(outcome);
+  }
+}
 
 // nome do projeto -> índice da cor, o que está guardado e o que está na tela
 let colors = new Map();
@@ -189,6 +220,9 @@ const watcher = startWatcher({
   setTimer: (callback, delay) => setTimeout(callback, delay),
   clearTimer: (timer) => clearTimeout(timer),
 });
+
+// as pastas aparecem sem esperar pelo acesso aos terminais
+startAccess();
 
 // com a aba em segundo plano o navegador atrasa os temporizadores
 document.addEventListener("visibilitychange", () => {

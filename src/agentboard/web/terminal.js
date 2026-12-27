@@ -1,11 +1,6 @@
 import { Terminal } from "./xterm.mjs";
-import {
-  applyHashChange,
-  openFullscreen,
-  parseLink,
-  stripToken,
-  windowTitle,
-} from "./terminal-link.js";
+import { createAccess, reasonText, showAccessBar } from "./access.js";
+import { applyHashChange, openFullscreen, parseLink, windowTitle } from "./terminal-link.js";
 import {
   bindKeyboard,
   createKeyboardModel,
@@ -13,7 +8,7 @@ import {
   renderKeyboard,
 } from "./terminal-keyboard.js";
 import { openTerminalSocket, socketUrl } from "./terminal-socket.js";
-import { MESSAGES, parseTokenInput } from "./terminals.js";
+import { MESSAGES } from "./terminals.js";
 
 const STATE_TEXTS = {
   connecting: "Conectando…",
@@ -39,9 +34,12 @@ const message = document.getElementById("terminal-message");
 const form = document.getElementById("token-form");
 const tokenInput = document.getElementById("token-input");
 const tokenError = document.getElementById("token-error");
+const accessBar = document.getElementById("access");
+const accessUntil = document.getElementById("access-until");
+const accessLeave = document.getElementById("access-leave");
 
-// o token vive só nesta variável: nunca vai ao armazenamento, ao cookie nem ao histórico
-let token = null;
+// o acesso é um cookie do servidor, que esta página nem lê: ela não guarda token nenhum
+const access = createAccess({});
 let current = { project: null, session: null, state: "connecting" };
 let socket = null;
 let terminal = null;
@@ -77,13 +75,13 @@ function setState(state) {
   banner.hidden = !(state === "stale" && document.body.dataset.mode === "full");
 }
 
-// o endereço da aba nunca mostra o token: ele é lido do fragmento e sai de lá na hora
-function takeTokenFromAddress() {
-  const hash = window.location.hash;
-  const found = parseLink(hash).token;
-  if (found !== null) {
-    token = found;
-    window.history.replaceState(null, "", window.location.pathname + stripToken(hash));
+// o link do servidor traz o token no endereço: o acesso o tira de lá antes de entrar com ele. se não
+// confere, quem já tinha acesso continua com ele, e a tela diz uma vez que o token não confere
+async function enterFromAddress() {
+  const outcome = await access.takeTokenFromAddress();
+  if (outcome !== null && outcome.reason !== null) {
+    message.textContent = reasonText(outcome);
+    message.hidden = false;
   }
 }
 
@@ -163,16 +161,30 @@ function createTerminal(columns, rows) {
   terminal.textarea.tabIndex = -1;
 }
 
-function showTokenForm(failed) {
+// `text` diz por que o token é pedido, ou null quando ainda não houve tentativa
+function showTokenForm(text) {
   form.hidden = false;
-  tokenError.hidden = !failed;
+  tokenError.textContent = text ?? "";
+  tokenError.hidden = text === null;
 }
 
-// o servidor não aceitou o token (ele foi reiniciado): pede o novo e reconecta, sem pedir em queda simples
-function askForTheTokenAgain() {
-  token = null;
+// sem acesso, o terminal para, o teclado espera (nada digitado é guardado) e a tela pede o token
+function askToEnter(reason) {
+  stopCurrent();
   setState("needs-token");
-  showTokenForm(true);
+  showTokenForm(reasonText({ reason }));
+  if (document.body.dataset.mode === "full") {
+    tokenInput.focus();
+  }
+}
+
+// a primeira conexão recusada só pede o token. vencido e encerrado dizem o motivo
+const SOCKET_REASONS = { refused: null, expired: "expired", ended: "ended" };
+
+function onAccessRefused(socketReason) {
+  const reason = SOCKET_REASONS[socketReason];
+  askToEnter(reason);
+  access.lose(reason ?? "ended");
 }
 
 function showRefusal(code) {
@@ -188,7 +200,6 @@ function connect() {
     url: socketUrl(window.location),
     project: current.project,
     session: current.session,
-    token,
     // a tela cheia pede o controle, e o quadro da pasta só vê
     mode: document.body.dataset.mode === "embed" ? "view" : "control",
     onControl: applyControl,
@@ -201,7 +212,7 @@ function connect() {
     },
     onEnded: () => setState("ended"),
     onState: setState,
-    onTokenRejected: askForTheTokenAgain,
+    onAccessRefused,
     onRefused: showRefusal,
   });
 }
@@ -212,41 +223,72 @@ function stopCurrent() {
   disposeTerminal();
 }
 
-function start(project, session) {
+async function start(project, session) {
   stopCurrent();
-  current = { project, session, state: "connecting" };
+  const asked = { project, session, state: "connecting" };
+  current = asked;
   document.title = windowTitle(project, session);
   nameLabel.textContent = `${project} · ${session}`;
-  if (token === null) {
-    setState("needs-token");
-    showTokenForm(false);
-  } else {
-    setState("connecting");
-    connect();
-  }
+  setState("connecting");
   showKeyboardState();
-}
-
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const entered = parseTokenInput(tokenInput.value);
-  tokenInput.value = "";
-  if (entered === null) {
-    showTokenForm(true);
+  if (access.state() !== "signed-in") {
+    await access.check();
+  }
+  // outra sessão foi pedida enquanto o acesso era conferido
+  if (current !== asked) {
     return;
   }
-  token = entered;
-  connect();
+  if (access.state() === "signed-in") {
+    connect();
+  } else {
+    setState("needs-token");
+    showTokenForm(null);
+  }
+}
+
+// o campo é limpo antes do pedido. quem entrou segue pela reação à mudança do acesso
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const typed = tokenInput.value;
+  tokenInput.value = "";
+  const outcome = await access.enter(typed);
+  if (outcome.reason !== null) {
+    showTokenForm(reasonText(outcome));
+  }
+});
+
+// sem resposta, o acesso continua aberto no servidor, e a tela diz que não houve conexão
+accessLeave.addEventListener("click", async () => {
+  const outcome = await access.leave();
+  if (outcome.reason !== null) {
+    message.textContent = reasonText(outcome);
+    message.hidden = false;
+  }
+});
+
+// entrar (aqui ou noutra aba) reconecta sem recarregar. sair (aqui ou noutra aba) fecha o terminal
+access.onChange(({ state, reason }) => {
+  showAccessBar({ access, bar: accessBar, until: accessUntil });
+  if (current.project === null) {
+    return;
+  }
+  if (state === "signed-in") {
+    if (current.state === "needs-token") {
+      connect();
+    }
+  } else if (current.state !== "needs-token") {
+    askToEnter(reason);
+  }
 });
 
 // no quadro, clicar no terminal abre a tela cheia noutra aba. quem só selecionou texto não abre nada.
 // o clique não manda nada à sessão: o socket só lê
 function openFullscreenTab() {
-  if (current.project === null || token === null || window.getSelection().toString() !== "") {
+  if (current.project === null || window.getSelection().toString() !== "") {
     return;
   }
   message.hidden = true;
-  const opened = openFullscreen({ project: current.project, session: current.session, token });
+  const opened = openFullscreen({ project: current.project, session: current.session });
   if (opened === "blocked") {
     message.textContent = MESSAGES.blocked;
     message.hidden = false;
@@ -262,15 +304,12 @@ function forgetOpener() {
 }
 
 // trocar só o fragmento não recarrega a página: é assim que o quadro troca de sessão no iframe
-window.addEventListener("hashchange", () => {
+window.addEventListener("hashchange", async () => {
   forgetOpener();
   const change = applyHashChange({ current, hash: window.location.hash });
-  takeTokenFromAddress();
+  await enterFromAddress();
   if (change.switchTo) {
     start(change.switchTo.project, change.switchTo.session);
-  } else if (change.reconnect) {
-    stopCurrent();
-    connect();
   }
 });
 
@@ -280,7 +319,8 @@ if (link.embed) {
   container.addEventListener("click", openFullscreenTab);
 }
 forgetOpener();
-takeTokenFromAddress();
+showAccessBar({ access, bar: accessBar, until: accessUntil });
+await enterFromAddress();
 if (link.project !== null && link.session !== null) {
   start(link.project, link.session);
 }

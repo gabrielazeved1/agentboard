@@ -2,6 +2,8 @@ import hashlib
 import re
 from pathlib import Path
 
+import pytest
+
 WEB_DIR = Path(__file__).parent.parent / "src" / "agentboard" / "web"
 ROOT = Path(__file__).parent.parent
 THIRD_PARTY = ROOT / "THIRD_PARTY.md"
@@ -85,7 +87,7 @@ def test_the_terminal_page_only_has_the_token_form():
 
     for control in ["<textarea", "<select", "<a ", "<iframe"]:
         assert control not in html, control
-    allowed_ids = {"token-form", "token-input"}
+    allowed_ids = {"token-form", "token-input", "access-leave"}
     for tag in re.finditer(r"<(button|input|form)\b[^>]*>", html):
         found = re.search(r'\bid="([^"]+)"', tag.group(0))
         is_the_submit_button = tag.group(1) == "button" and 'type="submit"' in tag.group(0)
@@ -118,7 +120,12 @@ def test_the_terminal_page_still_has_no_box_or_button_to_write_commands():
 
     for control in ["<textarea", "<select", "<a ", "<iframe"]:
         assert control not in html, control
-    assert len(re.findall(r"<button\b", html)) == 1
+    # o botão de entrar e o de sair, e só eles
+    buttons = re.findall(r"<button\b[^>]*>[^<]*</button>", html)
+    assert len(buttons) == 2
+    assert buttons[0] == '<button id="access-leave" type="button">sair</button>'
+    assert re.fullmatch(r'<button type="submit">[^<]*</button>', buttons[1])
+    assert len(re.findall(r"<button\b", html)) == 2
     assert len(re.findall(r"<input\b", html)) == 1
     assert len(re.findall(r"<form\b", html)) == 1
     assert "contenteditable" not in html
@@ -231,3 +238,53 @@ def test_a_session_out_of_the_project_has_its_own_text_and_the_ended_look():
     assert re.search(r'state === "left" \? "ended" : state', script)
     body = declarations_for("terminal.css", 'body[data-state="ended"] #terminal')
     assert "double" in body
+
+
+# o elemento inteiro, contando as tags iguais abertas dentro dele
+def element_from(html, opening):
+    tag = opening.group(1)
+    depth = 0
+    for found in re.finditer(rf"<(/?){tag}\b[^>]*>", html[opening.start() :]):
+        depth += -1 if found.group(1) else 1
+        if depth == 0:
+            return html[opening.start() : opening.start() + found.end()]
+    raise AssertionError(f"o <{tag}> não fecha")
+
+
+ACCESS_HELP = (
+    "Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token. "
+    "O acesso vale 8 horas neste navegador."
+)
+
+
+@pytest.mark.parametrize("page", ["index.html", "terminal.html"])
+def test_both_pages_have_the_access_bar_and_the_enter_form(page):
+    html = read_web_file(page)
+
+    opening = re.search(r'<([a-z]+) id="access"([^>]*)>', html)
+    assert opening, "falta o #access"
+    assert "hidden" in opening.group(2)
+    bar = element_from(html, opening)
+    assert 'id="access-until"' in bar
+    assert '<button id="access-leave" type="button">Sair</button>' in bar
+    form = html[html.index('id="token-form"') : html.index("</form>")]
+    assert '<button type="submit">Entrar</button>' in form
+    assert ACCESS_HELP in form
+
+
+def test_the_access_bar_sits_in_the_header_of_each_page():
+    index = read_web_file("index.html")
+    terminal = read_web_file("terminal.html")
+
+    header = index[index.index("<header>") : index.index("</header>")]
+    assert header.index('id="counts"') < header.index('id="access"')
+    bar = terminal[terminal.index('id="terminal-bar"') : terminal.index("</header>")]
+    assert 'id="access"' in bar
+
+
+def test_the_access_bar_is_hidden_in_the_frame():
+    css = read_web_file("terminal.css")
+
+    group = re.search(r"((?:body\[data-mode=\"embed\"\] [^,{]+,\s*)+[^{]+)\{\s*display: none;", css)
+    assert group, "falta o grupo de display: none do quadro"
+    assert 'body[data-mode="embed"] #access' in group.group(1)

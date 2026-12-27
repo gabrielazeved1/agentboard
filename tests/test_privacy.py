@@ -71,6 +71,7 @@ def test_the_state_and_the_page_never_show_the_marker_or_the_project_folder(
         "/terminals.js",
         "/terminal.js",
         "/terminal-link.js",
+        "/access.js",
         "/terminal-socket.js",
         "/terminal-keyboard.js",
         "/terminal.css",

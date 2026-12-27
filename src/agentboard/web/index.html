@@ -56,6 +56,10 @@
           <span class="count-number">0</span>
         </li>
       </ul>
+      <p id="access" hidden>
+        <span id="access-until"></span>
+        <button id="access-leave" type="button">Sair</button>
+      </p>
     </header>
     <p id="connection-banner" role="alert" hidden>Sem conexão com o servidor. Tentando reconectar…</p>
     <p id="status-message">Conectando ao servidor…</p>
@@ -81,8 +85,8 @@
       <form id="token-form" hidden>
         <label for="token-input">Token do servidor</label>
         <input id="token-input" type="password" autocomplete="off" spellcheck="false" required>
-        <button type="submit">Mostrar terminal</button>
-        <p class="token-help">Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token.</p>
+        <button type="submit">Entrar</button>
+        <p class="token-help">Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token. O acesso vale 8 horas neste navegador.</p>
         <p id="token-error" role="alert" hidden>O token não confere. Copie de novo do terminal onde o servidor foi iniciado.</p>
       </form>
       <div id="terminal-session" hidden>

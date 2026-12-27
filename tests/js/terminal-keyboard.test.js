@@ -42,7 +42,7 @@ test("a stale connection is offline", () => {
   }
 });
 
-test("connecting, needing the token or refused is waiting", () => {
+test("connecting, without access or refused is waiting", () => {
   for (const connection of ["connecting", "needs-token", "refused"]) {
     for (const control of CONTROLS) {
       for (const focused of [true, false]) {
@@ -858,12 +858,12 @@ test("nothing typed while offline goes out when the connection comes back", () =
   assert.deepEqual(context.sent, ["depois"]);
 });
 
-test("nothing typed while the token is wrong goes out with the new token", () => {
+test("nothing typed while there is no access goes out after entering again", () => {
   const context = keyboardSetup();
   readyToType(context);
   context.model.setConnection("needs-token");
   assert.equal(context.model.state(), "waiting");
-  context.terminal.emit("sem token");
+  context.terminal.emit("sem acesso");
   context.model.setConnection("refused");
   assert.equal(context.model.state(), "waiting");
   context.terminal.emit("recusado");
@@ -871,7 +871,7 @@ test("nothing typed while the token is wrong goes out with the new token", () =>
   context.model.setConnection("live");
   context.model.setControl("on");
   context.terminal.textarea.dispatch("focus");
-  context.terminal.emit("com o token novo");
+  context.terminal.emit("depois de entrar");
 
-  assert.deepEqual(context.sent, ["com o token novo"]);
+  assert.deepEqual(context.sent, ["depois de entrar"]);
 });

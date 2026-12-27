@@ -49,6 +49,12 @@ Tudo isto é plano. Nenhum teste foi alterado ou escrito ainda.
 | `test_web_files.py::test_the_terminal_page_reacts_to_a_drop_a_refusal_and_a_refused_token` | `onTokenRejected` vira `onAccessRefused` e recebe o motivo (4401, 4402, 4410) | igual |
 | `test_web_files.py::SCRIPTS` e `tests/test_privacy.py` (listas) | ganham `access.js` e `/access.js` | listas ganham um item |
 
+### Achado ao gerar as tarefas (aprovado em 2026-12-27)
+
+| Teste de hoje | Muda para | Força |
+| --- | --- | --- |
+| `test_web_files.py::test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things`: a palavra `POST` (e outras 13) proibida em todo script, com uma exceção nomeada (`WebSocket` em `terminal-socket.js`) | uma segunda exceção nomeada: `POST` só em `access.js`. Novo no mesmo teste: `access.js` tem **exatamente dois** `method: "POST"`, um para `/terminals/login` e um para `/terminals/logout`; `BroadcastChannel` só aparece em `access.js`; as outras 13 palavras (inclusive `document.cookie` e `sessionStorage`) continuam proibidas também nele | igual para todos os outros arquivos, **uma** exceção nomeada, e mais estrito dentro dela |
+
 ## D. Testes de JavaScript
 
 | Arquivo | Testes de hoje | Muda para | Força |

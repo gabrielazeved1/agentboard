@@ -121,8 +121,8 @@ que o terminal parou e que nada do que for digitado chega à sessão.
 - O link com um token antigo (de antes de reiniciar): é tratado como token errado. A tela diz que o token não confere e pede o atual.
 - O link com um token, aberto com um acesso já aberto: o token é conferido. Se for o atual, um acesso novo é aberto, e o anterior deste
   navegador deixa de valer. Se não for, o acesso atual continua, e a tela diz que o token do link não confere.
-- O relógio da máquina muda (fuso, horário de verão, ajuste manual): o prazo de 8 horas é contado pelo tempo que passou desde a entrada,
-  não pela hora do relógio.
+- O relógio da máquina muda (fuso, horário de verão, ajuste manual) ou a máquina dorme: o acesso nunca dura mais de 8 horas. Atrasar o
+  relógio ou pôr a máquina para dormir não estende o prazo. Adiantar o relógio pode encerrar o acesso antes, o que é o lado seguro.
 - Um terminal aberto bem quando o acesso vence: a conexão é encerrada, nada que estava sendo digitado é reenviado depois, e o estado
   da aba explica o motivo.
 - Muitas abas e navegadores abertos: cada navegador tem o seu acesso. O número de acessos abertos ao mesmo tempo tem um limite que
@@ -155,8 +155,8 @@ que o terminal parou e que nada do que for digitado chega à sessão.
 
 **Prazo e fim do acesso**
 
-- **FR-008**: O acesso DEVE valer 8 horas a partir da entrada, contadas pelo tempo que passou e não pela hora do relógio da máquina. Usar
-  a tela NÃO DEVE estender o prazo.
+- **FR-008**: O acesso DEVE valer 8 horas a partir da entrada e NUNCA mais que isso: nem usar a tela, nem atrasar o relógio da máquina, nem
+  a máquina dormir DEVEM estender o prazo. Adiantar o relógio PODE encerrar o acesso antes.
 - **FR-009**: Com o acesso aberto, a tela das pastas e a aba de tela cheia DEVEM mostrar até que horas o acesso vale e um botão Sair.
 - **FR-010**: Ao clicar em Sair, o acesso deste navegador DEVE acabar na hora, para todas as abas. Os terminais abertos com ele DEVEM parar
   de mostrar conteúdo e de aceitar teclas em até 5 segundos, e cada aba DEVE passar a pedir o token. O acesso de outros navegadores NÃO DEVE

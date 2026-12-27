@@ -11,5 +11,8 @@ agentboard.toml
 agentboard.token
 *.token
 
+# configuração pessoal do claude code: pode ter caminhos e comandos da máquina
+.claude/settings.local.json
+
 # configurações do editor
 .vscode/

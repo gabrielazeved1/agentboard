@@ -1,5 +1,6 @@
 import getpass
 import logging
+import re
 from pathlib import Path
 
 import pytest
@@ -93,6 +94,20 @@ def test_the_state_and_the_page_never_show_the_marker_or_the_project_folder(
         assert set(project) == {"name", "state", "label"}
 
 
+def appears_as_a_word(text, data):
+    # o nome do usuário do ci ("runner") aparece dentro de identificadores do xterm.js,
+    # como "_runner", e isso não é o nome de ninguém
+    pattern = rf"(?<![A-Za-z0-9_]){re.escape(text)}(?![A-Za-z0-9_])"
+    return re.search(pattern, data) is not None
+
+
+def test_a_name_inside_a_code_identifier_is_not_taken_as_the_user_name():
+    assert not appears_as_a_word("runner", "this._runner=t;myrunner();runner2")
+    assert appears_as_a_word("runner", "/Users/runner/projeto")
+    assert appears_as_a_word("runner", "autor: runner")
+    assert appears_as_a_word("runner", "runner@maquina")
+
+
 def test_the_web_files_carry_no_folder_of_the_machine_or_user_name():
     web_dir = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
     user = getpass.getuser()
@@ -105,4 +120,4 @@ def test_the_web_files_carry_no_folder_of_the_machine_or_user_name():
     for path in files:
         data = path.read_bytes().decode("utf-8", errors="replace")
         for text in forbidden:
-            assert text not in data, f"{text!r} em {path.name}"
+            assert not appears_as_a_word(text, data), f"{text!r} em {path.name}"

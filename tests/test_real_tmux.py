@@ -2,6 +2,7 @@ import asyncio
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -37,12 +38,25 @@ def real_server(monkeypatch):
     shutil.rmtree(socket_folder, ignore_errors=True)
 
 
+def list_until_the_panes_are_in_their_folder(wanted, seconds=5):
+    # logo depois do new-session o filho do tmux pode ainda não ter entrado na pasta pedida,
+    # e o tmux informa a do servidor. num runner lento isso dura o bastante para ser visto
+    deadline = time.monotonic() + seconds
+    while True:
+        listing = asyncio.run(Tmux.find().list_sessions())
+        found = {s.name: (s.columns, s.rows, s.path) for s in listing.sessions}
+        if found == wanted or time.monotonic() > deadline:
+            return listing, found
+        time.sleep(0.1)
+
+
 def test_the_real_tmux_lists_the_sessions_with_exact_names_and_sizes(real_server):
-    listing = asyncio.run(Tmux.find().list_sessions())
+    wanted = {ACCENTED: (120, 30, real_server), "api-dev": (100, 25, real_server)}
+
+    listing, found = list_until_the_panes_are_in_their_folder(wanted)
 
     assert listing.state == "ok"
-    found = {s.name: (s.columns, s.rows, s.path) for s in listing.sessions}
-    assert found == {ACCENTED: (120, 30, real_server), "api-dev": (100, 25, real_server)}
+    assert found == wanted
 
 
 def test_the_real_tmux_answers_the_status_lines_of_the_exact_session(real_server):

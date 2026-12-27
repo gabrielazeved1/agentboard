@@ -5,7 +5,14 @@ __pycache__/
 .ruff_cache/
 
 # configuração real: tem caminhos da máquina. o exemplo fica no git.
-cidadolandia.toml
+agentboard.toml
+
+# o token do servidor: troca a cada início e a cada 8 horas. nunca vai ao git
+agentboard.token
+*.token
+
+# configuração pessoal do claude code: pode ter caminhos e comandos da máquina
+.claude/settings.local.json
 
 # configurações do editor
 .vscode/

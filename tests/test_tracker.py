@@ -3,7 +3,7 @@ from dataclasses import fields
 import pytest
 from conftest import load_event
 
-from cidadolandia.tracker import ProjectState, Session, SessionState, Tracker
+from agentboard.tracker import ProjectState, Session, SessionState, Tracker
 
 
 @pytest.fixture

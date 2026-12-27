@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as socketModule from "../../src/cidadolandia/web/terminal-socket.js";
+import * as socketModule from "../../src/agentboard/web/terminal-socket.js";
 
 const { eventForClose, nextTerminalState, openTerminalSocket, socketUrl } = socketModule;
 const TOKEN = "AbC_-9xyz";
@@ -67,7 +67,7 @@ function fakeTimers() {
 
 function setup(overrides = {}) {
   const sockets = [];
-  const events = { ready: [], data: [], resize: [], ended: [], state: [], rejected: [], refused: [] };
+  const events = { ready: [], data: [], resize: [], ended: [], state: [], lost: [], refused: [] };
   const handle = openTerminalSocket({
     url: "ws://127.0.0.1:8765/terminals/ws",
     createSocket: (url) => {
@@ -77,13 +77,12 @@ function setup(overrides = {}) {
     },
     project: "api",
     session: "api-dev",
-    token: TOKEN,
     onReady: (columns, rows) => events.ready.push([columns, rows]),
     onOutput: (bytes) => events.data.push(bytes),
     onResize: (columns, rows) => events.resize.push([columns, rows]),
     onEnded: () => events.ended.push(true),
     onState: (state) => events.state.push(state),
-    onTokenRejected: () => events.rejected.push(true),
+    onAccessRefused: (reason) => events.lost.push(reason),
     onRefused: (code) => events.refused.push(code),
     setTimer: () => 1,
     clearTimer: () => {},
@@ -110,18 +109,18 @@ test("socketUrl always points to the same host and port as the page", () => {
   assert.equal(socketUrl({ host: "localhost:9100" }), "ws://localhost:9100/terminals/ws");
 });
 
-test("on open it sends one text message with the four fields", () => {
-  const { socket } = setup();
+test("on open it sends one text message with the three fields and never a token", () => {
+  const { socket } = setup({ token: TOKEN });
 
   socket().open();
 
   assert.equal(socket().sent.length, 1);
   assert.deepEqual(JSON.parse(socket().sent[0]), {
     type: "open",
-    token: TOKEN,
     project: "api",
     session: "api-dev",
   });
+  assert.equal(socket().sent[0].includes(TOKEN), false);
 });
 
 test("nothing else is ever sent, whatever the server does", () => {
@@ -176,14 +175,15 @@ test("a message the page does not know is ignored without an error", () => {
   assert.deepEqual(events.data, []);
 });
 
-test("the module exports nothing that sends and the handle only stops", () => {
+test("the module exports nothing that sends and the handle only stops or sends input", () => {
   const { handle } = setup();
 
   for (const name of Object.keys(socketModule)) {
     assert.doesNotMatch(name, /send|write|input|type|key/i, name);
   }
-  assert.deepEqual(Object.keys(handle), ["stop"]);
+  assert.deepEqual(Object.keys(handle), ["stop", "sendInput"]);
   assert.equal(JSON.stringify(handle).includes(TOKEN), false);
+  assert.equal(handle.sendInput("x"), false);
 });
 
 test("stop closes the socket", () => {
@@ -223,7 +223,9 @@ test("ended and refused are final: no event leaves them", () => {
 
 test("each close code becomes the event of the model", () => {
   assert.equal(eventForClose(1000), "ended");
-  assert.equal(eventForClose(4401), "token-rejected");
+  assert.equal(eventForClose(4401), "access-refused");
+  assert.equal(eventForClose(4402), "access-expired");
+  assert.equal(eventForClose(4410), "access-ended");
   for (const code of [4403, 4404, 1008, 1009, 4400]) {
     assert.equal(eventForClose(code), "refused", String(code));
   }
@@ -313,8 +315,7 @@ test("each attempt sends one open message and nothing else", () => {
   sockets.at(-1).open();
   for (const socket of sockets) {
     assert.equal(socket.sent.length, 1);
-    assert.equal(JSON.parse(socket.sent[0]).type, "open");
-    assert.equal(JSON.parse(socket.sent[0]).token, TOKEN);
+    assert.deepEqual(Object.keys(JSON.parse(socket.sent[0])), ["type", "project", "session"]);
   }
 });
 
@@ -329,22 +330,42 @@ test("4500 is a drop on the server side and also retries", () => {
   assert.equal(timers.pending().length, 1);
 });
 
-test("4401 stops the retries and tells the page the token was refused", () => {
-  const timers = fakeTimers();
-  const { socket, events } = setup(timers);
+// 4401 sem acesso, 4402 o acesso venceu, 4410 o acesso foi encerrado (Sair, ou trocado por um novo)
+for (const [code, reason] of [
+  [4401, "refused"],
+  [4402, "expired"],
+  [4410, "ended"],
+]) {
+  test(`${code} stops the retries and tells the page the access is ${reason}`, () => {
+    const timers = fakeTimers();
+    const { socket, events } = setup(timers);
 
-  socket().open();
-  socket().drop(4401);
+    socket().open();
+    socket().drop(code);
 
-  assert.equal(events.state.at(-1), "refused");
-  assert.deepEqual(events.rejected, [true]);
-  assert.deepEqual(events.refused, []);
-  assert.equal(timers.pending().length, 0);
-});
+    assert.equal(events.state.at(-1), "refused");
+    assert.deepEqual(events.lost, [reason]);
+    assert.deepEqual(events.refused, []);
+    assert.equal(timers.pending().length, 0);
+  });
 
-test("the page reconnects with the new token by opening another socket", () => {
+  test(`${code} on a terminal that was live also stops it for good`, () => {
+    const timers = fakeTimers();
+    const { socket, events } = setup(timers);
+
+    socket().open();
+    socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+    socket().drop(code);
+
+    assert.equal(events.state.at(-1), "refused");
+    assert.equal(events.lost.length, 1);
+    assert.equal(timers.pending().length, 0);
+  });
+}
+
+test("the page reconnects after entering again by opening another socket, with no token", () => {
   const sockets = [];
-  const open = (token) =>
+  const open = () =>
     openTerminalSocket({
       url: "ws://127.0.0.1:8765/terminals/ws",
       createSocket: (url) => {
@@ -354,25 +375,28 @@ test("the page reconnects with the new token by opening another socket", () => {
       },
       project: "api",
       session: "api-dev",
-      token,
       onReady() {},
       onOutput() {},
       onResize() {},
       onEnded() {},
       onState() {},
-      onTokenRejected: () => open("token-novo"),
+      onAccessRefused: () => open(),
       onRefused() {},
       setTimer: () => 1,
       clearTimer() {},
     });
 
-  open(TOKEN);
+  open();
   sockets[0].open();
   sockets[0].drop(4401);
   sockets[1].open();
 
   assert.equal(sockets.length, 2);
-  assert.equal(JSON.parse(sockets[1].sent[0]).token, "token-novo");
+  assert.deepEqual(JSON.parse(sockets[1].sent[0]), {
+    type: "open",
+    project: "api",
+    session: "api-dev",
+  });
 });
 
 for (const code of [4403, 4404, 1008, 1009, 4400]) {
@@ -385,7 +409,7 @@ for (const code of [4403, 4404, 1008, 1009, 4400]) {
 
     assert.equal(events.state.at(-1), "refused");
     assert.deepEqual(events.refused, [code]);
-    assert.deepEqual(events.rejected, []);
+    assert.deepEqual(events.lost, []);
     assert.equal(timers.pending().length, 0);
   });
 }
@@ -430,4 +454,290 @@ test("a late message from a socket that was already replaced is ignored", () => 
   sockets[0].receiveText({ type: "ready", columns: 99, rows: 99 });
 
   assert.deepEqual(events.ready, []);
+});
+
+test("with the mode control the open message carries it", () => {
+  const { socket } = setup({ mode: "control" });
+
+  socket().open();
+
+  assert.deepEqual(JSON.parse(socket().sent[0]), {
+    type: "open",
+    project: "api",
+    session: "api-dev",
+    mode: "control",
+  });
+});
+
+test("with the mode view the open message carries it", () => {
+  const { socket } = setup({ mode: "view" });
+
+  socket().open();
+
+  assert.equal(JSON.parse(socket().sent[0]).mode, "view");
+});
+
+test("without a mode the open message is the same as always, with no mode field", () => {
+  const { socket } = setup();
+
+  socket().open();
+
+  assert.deepEqual(Object.keys(JSON.parse(socket().sent[0])), ["type", "project", "session"]);
+});
+
+test("the control frame reaches the page as true or false", () => {
+  const controls = [];
+  const { socket } = setup({ mode: "control", onControl: (enabled) => controls.push(enabled) });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  socket().receiveText({ type: "control", enabled: true });
+  socket().receiveText({ type: "control", enabled: false });
+
+  assert.deepEqual(controls, [true, false]);
+});
+
+test("a control frame that does not say true is taken as off", () => {
+  const controls = [];
+  const { socket } = setup({ mode: "control", onControl: (enabled) => controls.push(enabled) });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  socket().receiveText({ type: "control", enabled: "true" });
+  socket().receiveText({ type: "control", enabled: 1 });
+  socket().receiveText({ type: "control" });
+
+  assert.deepEqual(controls, [false, false, false]);
+});
+
+test("a control frame before ready is ignored", () => {
+  const controls = [];
+  const { socket } = setup({ mode: "control", onControl: (enabled) => controls.push(enabled) });
+  socket().open();
+
+  socket().receiveText({ type: "control", enabled: true });
+
+  assert.deepEqual(controls, []);
+});
+
+test("a control frame on a connection that was replaced is ignored", () => {
+  const controls = [];
+  const timers = fakeTimers();
+  const { sockets } = setup({
+    ...timers,
+    mode: "control",
+    onControl: (enabled) => controls.push(enabled),
+  });
+  sockets[0].open();
+  sockets[0].drop(1006);
+  timers.fire();
+
+  sockets[0].receiveText({ type: "control", enabled: true });
+
+  assert.deepEqual(controls, []);
+});
+
+test("every new connection must hear ready again before its control frame counts", () => {
+  const controls = [];
+  const timers = fakeTimers();
+  const { sockets } = setup({
+    ...timers,
+    mode: "control",
+    onControl: (enabled) => controls.push(enabled),
+  });
+  sockets[0].open();
+  sockets[0].receiveText({ type: "ready", columns: 80, rows: 24 });
+  sockets[0].receiveText({ type: "control", enabled: true });
+  sockets[0].drop(1006);
+  timers.fire();
+  sockets[1].open();
+
+  sockets[1].receiveText({ type: "control", enabled: true });
+  assert.deepEqual(controls, [true]);
+
+  sockets[1].receiveText({ type: "ready", columns: 80, rows: 24 });
+  sockets[1].receiveText({ type: "control", enabled: true });
+  assert.deepEqual(controls, [true, true]);
+});
+
+test("a page that does not listen to the control frame does not break", () => {
+  const { socket } = setup({ mode: "control" });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  assert.doesNotThrow(() => socket().receiveText({ type: "control", enabled: true }));
+});
+
+
+// a conexão pronta para digitar: aberta, com `ready` e com o controle ligado pelo servidor
+function typingSetup(overrides = {}) {
+  const context = setup({ mode: "control", ...overrides });
+  context.socket().open();
+  context.socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+  context.socket().receiveText({ type: "control", enabled: true });
+  return context;
+}
+
+test("sendInput sends the input message and says it did", () => {
+  const { socket, handle } = typingSetup();
+
+  assert.equal(handle.sendInput("ls\r"), true);
+
+  assert.equal(socket().sent.length, 2);
+  assert.deepEqual(JSON.parse(socket().sent[1]), { type: "input", data: "ls\r" });
+});
+
+test("sendInput gives back only true or false, never the socket", () => {
+  const { handle } = typingSetup();
+
+  assert.equal(typeof handle.sendInput("a"), "boolean");
+});
+
+test("sendInput sends nothing before ready", () => {
+  const { socket, handle } = setup({ mode: "control" });
+  socket().open();
+  socket().receiveText({ type: "control", enabled: true });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing before the control frame", () => {
+  const { socket, handle } = setup({ mode: "control" });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing when the server says the control is off", () => {
+  const { socket, handle } = setup({ mode: "control" });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+  socket().receiveText({ type: "control", enabled: false });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing after the server turns the control off", () => {
+  const { socket, handle } = typingSetup();
+  socket().receiveText({ type: "control", enabled: false });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing on a connection opened only to view, even with the control on", () => {
+  const { socket, handle } = typingSetup({ mode: "view" });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing on a connection opened without a mode", () => {
+  const { socket, handle } = setup();
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+  socket().receiveText({ type: "control", enabled: true });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing after stop", () => {
+  const { socket, handle } = typingSetup();
+  handle.stop();
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing after the session ended", () => {
+  const { socket, handle } = typingSetup();
+  socket().receiveText({ type: "ended" });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing after a drop until the new connection hears ready and control", () => {
+  const timers = fakeTimers();
+  const { sockets, handle } = typingSetup(timers);
+  sockets[0].drop(1006);
+
+  assert.equal(handle.sendInput("perdido na queda"), false);
+  timers.fire();
+  sockets[1].open();
+  assert.equal(handle.sendInput("perdido na volta"), false);
+  sockets[1].receiveText({ type: "ready", columns: 80, rows: 24 });
+  assert.equal(handle.sendInput("perdido antes do control"), false);
+  sockets[1].receiveText({ type: "control", enabled: true });
+  assert.equal(handle.sendInput("depois"), true);
+
+  assert.equal(sockets[0].sent.length, 1);
+  assert.deepEqual(
+    sockets[1].sent.map((message) => JSON.parse(message).type),
+    ["open", "input"],
+  );
+  assert.equal(JSON.parse(sockets[1].sent[1]).data, "depois");
+});
+
+test("each attempt still sends the open message only once", () => {
+  const timers = fakeTimers();
+  const { sockets } = typingSetup(timers);
+  sockets[0].drop(1006);
+  timers.fire();
+  sockets[1].open();
+
+  assert.equal(sockets[0].sent.filter((m) => JSON.parse(m).type === "open").length, 1);
+  assert.equal(sockets[1].sent.filter((m) => JSON.parse(m).type === "open").length, 1);
+});
+
+
+test("left moves to a final state, tells the page and is not ended afterwards", () => {
+  const timers = fakeTimers();
+  const left = [];
+  const { socket, events } = setup({ ...timers, mode: "control", onLeft: () => left.push(true) });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  socket().receiveText({ type: "left" });
+  socket().drop(1000);
+
+  assert.deepEqual(left, [true]);
+  assert.equal(events.state.at(-1), "left");
+  assert.deepEqual(events.ended, []);
+  assert.equal(timers.pending().length, 0);
+});
+
+test("left is final: no event takes the terminal out of it", () => {
+  for (const event of ["ready", "dropped", "retry", "ended", "refused", "left"]) {
+    assert.equal(nextTerminalState("left", event), "left", event);
+  }
+  assert.equal(nextTerminalState("live", "left"), "left");
+});
+
+test("input_failed tells the page and does not change the state", () => {
+  const failed = [];
+  const { socket, events } = setup({ mode: "control", onInputFailed: () => failed.push(true) });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+  const statesBefore = [...events.state];
+
+  socket().receiveText({ type: "input_failed" });
+
+  assert.deepEqual(failed, [true]);
+  assert.deepEqual(events.state, statesBefore);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("after left nothing can be sent", () => {
+  const { socket, handle } = typingSetup();
+
+  socket().receiveText({ type: "left" });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
 });

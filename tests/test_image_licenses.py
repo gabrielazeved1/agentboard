@@ -3,7 +3,7 @@ from pathlib import Path
 
 REPO = Path(__file__).parent.parent
 REGISTRY = REPO / "images-licenses.toml"
-WEB_DIR = REPO / "src" / "cidadolandia" / "web"
+WEB_DIR = REPO / "src" / "agentboard" / "web"
 IMAGES_DIR = WEB_DIR / "img"
 IMAGE_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}
 

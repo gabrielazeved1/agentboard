@@ -1,0 +1,368 @@
+/* medidas, cores e estrutura da tela de pastas: specs/004-tela-pastas/contracts/folder-screen.md */
+/* !important: #counts e .count definem display, e sem ele o atributo hidden perderia */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  padding: 1.5rem;
+  min-height: 100vh;
+  box-sizing: border-box;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  color: #111827;
+  background: #f3f4f6;
+}
+
+h1 {
+  margin: 0 0 0.75rem;
+}
+
+/* a contagem por estado: a soma dos números é o total de pastas */
+#counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid #111827;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+}
+
+.count-number {
+  font-weight: 700;
+}
+
+/* faixa fixa no topo: precisa estar à vista sem rolar a página */
+#connection-banner {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 700;
+  background: #991b1b;
+  color: #ffffff;
+}
+
+#folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 1.75rem 1.25rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  list-style: none;
+}
+
+/* o sprite só guarda os desenhos dos ícones: fora do fluxo, para não deixar uma linha vazia acima do título */
+.sprite {
+  position: absolute;
+}
+
+/* a cor do projeto pinta só o corpo e a aba: o nome e o selo ficam na folha branca */
+.folder {
+  --folder: #6b7280;
+  position: relative;
+  box-sizing: border-box;
+  padding: 0.5rem;
+  border: 1px solid #111827;
+  border-radius: 0 0.5rem 0.5rem 0.5rem;
+  background: var(--folder);
+}
+
+/* o anel de foco fica fora da pasta, afastado, para não se confundir com a borda grossa de quem espera */
+.folder:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 4px;
+}
+
+/* as 12 cores dos projetos: a ordem é a do índice que a tela guarda, então mudar uma muda a cor de quem a usa */
+.folder[data-color="0"] {
+  --folder: #b91c1c;
+}
+
+.folder[data-color="1"] {
+  --folder: #c2410c;
+}
+
+.folder[data-color="2"] {
+  --folder: #a16207;
+}
+
+.folder[data-color="3"] {
+  --folder: #4d7c0f;
+}
+
+.folder[data-color="4"] {
+  --folder: #15803d;
+}
+
+.folder[data-color="5"] {
+  --folder: #0f766e;
+}
+
+.folder[data-color="6"] {
+  --folder: #0e7490;
+}
+
+.folder[data-color="7"] {
+  --folder: #1d4ed8;
+}
+
+.folder[data-color="8"] {
+  --folder: #4338ca;
+}
+
+.folder[data-color="9"] {
+  --folder: #7e22ce;
+}
+
+.folder[data-color="10"] {
+  --folder: #a21caf;
+}
+
+.folder[data-color="11"] {
+  --folder: #be185d;
+}
+
+.folder::before {
+  content: "";
+  position: absolute;
+  top: -0.75rem;
+  left: -1px;
+  width: 5rem;
+  height: 0.75rem;
+  border: 1px solid #111827;
+  border-bottom: none;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: var(--folder);
+}
+
+/* altura mínima fixa: um nome longo quebra dentro da folha, sem empurrar as outras pastas */
+.sheet {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-height: 5.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.25rem;
+  background: #ffffff;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+
+.folder-name {
+  font-weight: 700;
+}
+
+.badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid #111827;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+}
+
+.icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+
+/* quem espera por você se destaca pela borda grossa e pelo selo escuro: sem cor, sem movimento, no mesmo lugar.
+   o padding encolhe o tanto que a borda engrossa (3px), para a pasta não ficar maior que as outras */
+.folder[data-state="waiting"] {
+  border-width: 4px;
+  padding: calc(0.5rem - 3px);
+}
+
+.folder[data-state="waiting"] .badge {
+  background: #111827;
+  color: #ffffff;
+}
+
+/* com a conexão perdida a pasta ganha contorno tracejado, que nenhum estado tem */
+body[data-connection="lost"] .folder {
+  border-style: dashed;
+  border-color: #e5e7eb;
+  outline: 2px dashed #6b7280;
+}
+
+/* sem conexão, o quadro também fica tracejado: o terminal dentro dele já mostra o último conteúdo */
+body[data-connection="lost"] #terminal-panel {
+  border-style: dashed;
+  border-color: #6b7280;
+}
+
+body[data-connection="lost"] #counts {
+  outline: 2px dashed #6b7280;
+  outline-offset: 4px;
+}
+
+body[data-connection="lost"] .folder:focus-visible {
+  outline: 3px solid #2563eb;
+}
+
+.stale-tag {
+  display: none;
+}
+
+body[data-connection="lost"] .stale-tag {
+  display: inline;
+}
+
+/* o quadro dos terminais: papel branco com letra escura, sem as cores dos estados dos projetos */
+#terminal-panel {
+  box-sizing: border-box;
+  margin-top: 1.75rem;
+  padding: 1rem;
+  border: 1px solid #111827;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  color: #111827;
+}
+
+.panel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.panel-bar h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+/* a barra de acesso: até quando vale e o botão de sair */
+#access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+#terminal-panel button,
+#access-leave {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid #111827;
+  border-radius: 0.375rem;
+  background: #ffffff;
+  color: #111827;
+  font: inherit;
+  cursor: pointer;
+}
+
+#terminal-panel button:focus-visible,
+#access-leave:focus-visible,
+#token-input:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+#terminal-message {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #111827;
+  border-radius: 0.375rem;
+  background: #ffffff;
+  color: #111827;
+}
+
+#token-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+#token-input {
+  min-width: 16rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid #111827;
+  border-radius: 0.375rem;
+  font: inherit;
+}
+
+.token-help {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+#token-error {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  font-weight: 700;
+  background: #991b1b;
+  color: #ffffff;
+}
+
+.readonly-tag {
+  display: inline-block;
+  margin: 0 0.75rem 0.75rem 0;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid #111827;
+  border-radius: 999px;
+}
+
+#terminal-frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: min(70vh, 40rem);
+  border: 1px solid #111827;
+  background: #000000;
+}
+
+/* um botão por sessão: o escolhido inverte as cores e ganha sublinhado, então não depende só da cor */
+#session-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+#session-buttons button[aria-pressed="true"] {
+  background: #111827;
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+#session-buttons button[data-state="ended"] {
+  border-style: dashed;
+  font-style: italic;
+}
+
+/* sem conexão, o nome acessível de cada botão ganha ", desatualizada": o texto gerado conta para o
+   leitor de tela. o botão de sessão encerrada já diz que acabou */
+body[data-connection="lost"] #session-buttons button:not([data-state="ended"])::after {
+  content: ", desatualizada";
+}

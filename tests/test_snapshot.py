@@ -1,7 +1,7 @@
 import pytest
 
-from cidadolandia.snapshot import build_snapshot
-from cidadolandia.tracker import ProjectState
+from agentboard.snapshot import build_snapshot
+from agentboard.tracker import ProjectState
 
 
 @pytest.mark.parametrize(

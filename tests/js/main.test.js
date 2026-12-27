@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 
-const MAIN_URL = pathToFileURL(path.resolve("src/cidadolandia/web/main.js")).href;
-const KEY = "cidadolandia.cores";
+const MAIN_URL = pathToFileURL(path.resolve("src/agentboard/web/main.js")).href;
+const KEY = "agentboard.cores";
 
 // um DOM mínimo, só com o que o main.js usa: assim o teste roda sem navegador e vê o que ele faz de fato
 class FakeElement {
@@ -141,6 +141,9 @@ function buildPage() {
       "token-error",
       "terminal-session",
       "terminal-fullscreen",
+      "access",
+      "access-until",
+      "access-leave",
     ].map((id) => [id, Object.assign(new FakeElement(), { hidden: id !== "terminal-project" })]),
   );
   panelElements["terminal-project"].hidden = false;
@@ -193,6 +196,11 @@ async function openScreen({ storage = fakeStorage(), snapshot = [], hash = "" } 
     terminals: { enabled: true, sessionsStatus: 200 },
     asked: [],
     replaced: [],
+    // o cookie do acesso, do lado do servidor de mentira
+    signedIn: false,
+    auth: [],
+    order: [],
+    posted: [],
   };
   const body = { dataset: {} };
   globalThis.document = {
@@ -202,7 +210,21 @@ async function openScreen({ storage = fakeStorage(), snapshot = [], hash = "" } 
     addEventListener() {},
   };
   const location = { hash, pathname: "/", search: "" };
-  const history = { replaceState: (...args) => state.replaced.push(args) };
+  const history = {
+    replaceState: (...args) => {
+      state.replaced.push(args);
+      state.order.push("replace");
+    },
+  };
+  globalThis.BroadcastChannel = class {
+    constructor(name) {
+      this.name = name;
+    }
+    postMessage(message) {
+      state.posted.push(message);
+    }
+    addEventListener() {}
+  };
   globalThis.window =
     storage instanceof Error
       ? {
@@ -216,6 +238,17 @@ async function openScreen({ storage = fakeStorage(), snapshot = [], hash = "" } 
   globalThis.fetch = async (url, options) => {
     if (state.failing) {
       throw new Error("sem rede");
+    }
+    if (["/terminals/access", "/terminals/login", "/terminals/logout"].includes(url)) {
+      state.auth.push({ url, options });
+      state.order.push(`fetch ${url}`);
+      if (url === "/terminals/login") {
+        state.signedIn = true;
+      } else if (url === "/terminals/logout") {
+        state.signedIn = false;
+      }
+      const status = state.signedIn || url === "/terminals/logout" ? 200 : 401;
+      return { ok: status === 200, status, json: async () => ({ expires_in: 28_800 }) };
     }
     if (url === "/terminals/status") {
       state.asked.push({ url, options });
@@ -462,7 +495,8 @@ test("a click on a folder opens the terminal panel of that project", async () =>
   assert.equal(screen.page["terminal-project"].textContent, "site");
   const sessions = screen.state.asked.find((call) => call.url.startsWith("/terminals/sessions"));
   assert.equal(sessions.url, "/terminals/sessions?project=site");
-  assert.equal(sessions.options.headers.Authorization, `Bearer ${TOKEN}`);
+  assert.equal(sessions.options.headers, undefined, "a lista vai só com o cookie do navegador");
+  assert.equal(JSON.stringify(sessions).includes(TOKEN), false);
 });
 
 test("Enter and Space open the panel and the page does not scroll with the space", async () => {
@@ -510,13 +544,16 @@ test("opening and closing the panel leaves the focus on the folder and never mov
   assert.deepEqual(screen.folderNames(), ["api", "site"]);
 });
 
-test("the token of the link is taken out of the address of the page", async () => {
+test("the token of the link is taken out of the address of the page before it is sent", async () => {
   const screen = await openScreen({ snapshot: PROJECTS, hash: `#token=${TOKEN}` });
 
   assert.deepEqual(screen.state.replaced, [[null, "", "/"]]);
+  assert.deepEqual(screen.state.order.slice(0, 2), ["replace", "fetch /terminals/login"]);
+  assert.equal(screen.state.auth[0].options.body, JSON.stringify({ token: TOKEN }));
+  assert.equal(screen.state.auth.filter((call) => call.url === "/terminals/login").length, 1);
 });
 
-test("the token never goes to the storage", async () => {
+test("the token never goes to the storage, to a cookie or to the other tabs", async () => {
   const storage = fakeStorage();
   const screen = await openScreen({ storage, snapshot: PROJECTS, hash: `#token=${TOKEN}` });
 
@@ -527,6 +564,33 @@ test("the token never goes to the storage", async () => {
     storage.writes.some((value) => value.includes(TOKEN)),
     false,
   );
+  assert.equal("cookie" in globalThis.document, false);
+  assert.deepEqual(screen.state.posted, ["entered"]);
+});
+
+test("without a token in the address the page only asks if there is an access", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS });
+
+  assert.deepEqual(
+    screen.state.auth.map((call) => call.url),
+    ["/terminals/access"],
+  );
+  assert.deepEqual(screen.state.replaced, []);
+  assert.equal(screen.page.access.hidden, true);
+});
+
+test("with an access the bar shows until when, and leaving hides it and tells the other tabs", async () => {
+  const screen = await openScreen({ snapshot: PROJECTS, hash: `#token=${TOKEN}` });
+
+  assert.equal(screen.page.access.hidden, false);
+  assert.match(screen.page["access-until"].textContent, /^Acesso até (amanhã, )?\d\d:\d\d$/);
+
+  screen.page["access-leave"].dispatch("click");
+  await settle();
+
+  assert.equal(screen.page.access.hidden, true);
+  assert.deepEqual(screen.state.posted, ["entered", "left"]);
+  assert.equal(screen.state.auth.at(-1).url, "/terminals/logout");
 });
 
 test("with the view off the folder click shows the message and asks for no sessions", async () => {
@@ -569,6 +633,6 @@ test("the sessions of the project become buttons and the first one loads in the 
   assert.equal(buttons[0].firstElementChild.textContent, "api-dev");
   assert.equal(
     screen.page["terminal-frame"].getAttribute("src"),
-    `terminal.html#project=api&session=api-dev&token=${TOKEN}&embed=1`,
+    "terminal.html#project=api&session=api-dev&embed=1",
   );
 });

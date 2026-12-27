@@ -8,6 +8,10 @@
 
 **Input**: User description: "Ao clicar numa pasta, vejo ao vivo o terminal de cada sessão do tmux daquele projeto, com cores e cursor como no meu terminal, um botão por sessão. Clicar no terminal do painel o abre em outra aba do navegador, em tela cheia, com projeto e sessão no título. Nesta feature é só leitura: o que eu digito não chega à sessão. Isso substitui a regra de não haver controles na tela (FR-018). Só funciona quando ligado ao iniciar o servidor e com o token mostrado no terminal. Pedidos de outros sites são recusados. Fechar a aba não encerra a sessão. Se o projeto não tiver sessão, a tela explica como abrir uma."
 
+**Atualização (feature 006)**: a feature 006 (`specs/006-digitar-no-terminal`) substitui, só para a aba de tela cheia com a visualização e o controle ligados e o token aceito, a história 4 e os requisitos FR-010, FR-018, FR-019, FR-020 e FR-035 e o SC-004 desta spec. O painel da pasta continua só para ver, e o mouse nunca chega à sessão.
+
+**Atualização (feature 007)**: a feature 007 (`specs/007-entrar-uma-vez`, FR-024) substitui nesta spec: os cenários 7 e 8 da história 2 (só quanto a pedir o token ao recarregar ou abrir o endereço; tirar o token do endereço continua), os cenários 6, 10 e 11 da história 3, o cenário 5 da história 7, o FR-008 (o token não vai mais à aba nova no endereço), o FR-013 e o FR-014 (o token passa a abrir um acesso, e é o acesso que todo pedido leva) e o FR-015 (o token continua fora do navegador, mas o acesso fica guardado num cookie por até 8 horas). O resto continua valendo.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Ver ao vivo o terminal das sessões de um projeto (Priority: P1)

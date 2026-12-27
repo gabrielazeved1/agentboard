@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { loadSavedColors, saveColors } from "../../src/cidadolandia/web/colors.js";
+import { loadSavedColors, saveColors } from "../../src/agentboard/web/colors.js";
 
-const KEY = "cidadolandia.cores";
+const KEY = "agentboard.cores";
 
 function fakeStorage(initial = {}) {
   const data = new Map(Object.entries(initial));

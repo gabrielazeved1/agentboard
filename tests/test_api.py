@@ -4,8 +4,8 @@ import pytest
 from conftest import load_event, post_event
 from fastapi.testclient import TestClient
 
-from cidadolandia.api import create_app
-from cidadolandia.tracker import ProjectState
+from agentboard.api import create_app
+from agentboard.tracker import ProjectState
 
 MARCADOR = "MARCADOR-NAO-GRAVAR"
 

@@ -7,8 +7,8 @@ from datetime import datetime
 
 import pytest
 
-from cidadolandia.display import COLORS, render, run_display
-from cidadolandia.tracker import ProjectState
+from agentboard.display import COLORS, render, run_display
+from agentboard.tracker import ProjectState
 
 AGORA = datetime(2026, 12, 25, 14, 32, 5)
 
@@ -130,7 +130,7 @@ NOTICE = "Terminais ao vivo ligados. Abra: http://127.0.0.1:8765/#token=abc"
 def test_render_without_a_notice_is_exactly_what_it_always_was():
     text = render({"api": ProjectState.WORKING}, AGORA)
 
-    assert text == "Cidadolândia - 14:32:05\n\napi  \x1b[36mtrabalhando\x1b[0m\n"
+    assert text == "Agentboard - 14:32:05\n\napi  \x1b[36mtrabalhando\x1b[0m\n"
     assert render({"api": ProjectState.WORKING}, AGORA, None) == text
     assert render({"api": ProjectState.WORKING}, AGORA, notice=None) == text
 

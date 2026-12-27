@@ -1,4 +1,4 @@
-# Cidadolândia Constitution
+# Agentboard Constitution
 
 ## Core Principles
 
@@ -14,8 +14,8 @@ abaixo são obrigatórias:
 
 - Ver e controlar são opções separadas e ambas DEVEM vir desligadas por padrão. Ligar o controle NÃO liga
   o ver, e ligar o ver NÃO liga o controle.
-- Todo pedido de terminal (ver ou controlar) DEVE levar um token, e o servidor DEVE recusar o pedido sem
-  token ou com token errado.
+- Todo pedido de terminal (ver ou controlar) DEVE levar um token ou um acesso aberto com ele, e o servidor
+  DEVE recusar o pedido sem eles, com um deles errado, ou com um acesso vencido ou encerrado.
 - O servidor DEVE conferir os cabeçalhos Host e Origin de todo pedido de terminal e recusar o que não vier
   da própria origem local.
 - O servidor só DEVE agir em painéis que ele mesmo listou. Qualquer outro alvo DEVE ser recusado.
@@ -45,4 +45,4 @@ Esta constituição prevalece sobre as outras práticas do projeto. Só muda com
 mantenedor. A versão segue SemVer: MAJOR remove ou redefine princípio, MINOR adiciona
 princípio, PATCH ajusta texto.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-25 | **Last Amended**: 2026-12-26
+**Version**: 2.0.2 | **Ratified**: 2026-12-25 | **Last Amended**: 2026-12-27

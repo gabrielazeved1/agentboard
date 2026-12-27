@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from svg_reader import rasterize_symbol, silhouette_difference
 
-from cidadolandia.display import LABELS
+from agentboard.display import LABELS
 
-WEB_DIR = Path(__file__).parent.parent / "src" / "cidadolandia" / "web"
+WEB_DIR = Path(__file__).parent.parent / "src" / "agentboard" / "web"
 
 FOUR_STATE_COLORS = ["#1d4ed8", "#f59e0b", "#15803d", "#4b5563"]
 STATES = ["working", "waiting", "stopped", "no_signal", "unknown"]
@@ -27,8 +27,12 @@ SCRIPTS = [
     "colors.js",
     "terminals.js",
     "terminal-link.js",
+    "access.js",
     "terminal.js",
     "terminal-socket.js",
+    "terminal-keyboard.js",
+    "terminal-history.js",
+    "terminal-fit.js",
     "xterm.mjs",
 ]
 
@@ -89,7 +93,7 @@ def test_root_serves_the_page(client):
     assert response.headers["content-type"].startswith("text/html")
     html = response.text
     assert 'lang="pt-BR"' in html
-    assert "<title>Cidadolândia</title>" in html
+    assert "<title>Agentboard</title>" in html
     # a política default-src 'self' bloqueia o ícone data:, e o navegador reclama no console
     assert "data:" not in html
     assert 'rel="icon"' not in html
@@ -237,6 +241,7 @@ NAVIGATION_CONTROL_IDS = {
     "token-form",
     "token-input",
     "terminal-frame",
+    "access-leave",
 }
 CONTROL_TAG = re.compile(r"<(button|input|form|iframe)\b[^>]*>")
 
@@ -292,18 +297,39 @@ def test_the_scripts_only_fetch_the_known_get_calls():
     calls = [
         (name, call) for name, text in scripts.items() for call in re.findall(r"fetch\(", text)
     ]
-    assert sorted(name for name, _ in calls) == ["main.js", "terminals.js", "terminals.js"]
+    assert sorted(name for name, _ in calls) == [
+        "access.js",
+        "main.js",
+        "terminal-history.js",
+        "terminals.js",
+        "terminals.js",
+    ]
+    # o histórico é um GET só com o cookie: sem método, corpo nem cabeçalho
+    history = scripts["terminal-history.js"]
+    assert "/terminals/history?project=${encodeURIComponent(project)}" in history
+    assert '{ cache: "no-store" }' in history
     assert 'fetch("/state", { cache: "no-store", signal })' in scripts["main.js"]
     terminals = scripts["terminals.js"]
     assert 'fetch("/terminals/status", { cache: "no-store", signal })' in terminals
-    assert re.search(
+    # a lista de sessões vai só com o cookie, que o navegador manda sozinho: sem cabeçalho nenhum
+    sessions = re.search(
         r"fetch\(\s*`/terminals/sessions\?project=\$\{encodeURIComponent\(project\)\}`,"
-        r"\s*\{[^}]*headers: \{ Authorization:",
+        r"\s*\{([^}]*)\}",
         terminals,
     )
+    assert sessions
+    assert re.fullmatch(r"\s*cache: \"no-store\",\s*signal,\s*", sessions.group(1))
+    # só o acesso manda algo: entrar e sair, por POST, e o token só no corpo de entrar
+    access = scripts["access.js"]
+    assert 'fetchImpl("/terminals/access", { cache: "no-store" })' in access
+    assert access.count("method:") == 2
+    assert access.count('method: "POST"') == 2
+    assert access.count("body:") == 1
+    assert "body: JSON.stringify({ token })" in access
     for name, text in scripts.items():
-        assert "method:" not in text, name
-        assert "body:" not in text, name
+        if name != "access.js":
+            assert "method:" not in text, name
+            assert "body:" not in text, name
 
 
 def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things():
@@ -323,13 +349,25 @@ def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things(
         "navigator.storage",
         "console.",
     ]
+    # as duas exceções nomeadas: o script do socket do terminal, que só abre e lê, e o do acesso,
+    # que só entra e sai
+    allowed = {("WebSocket", "terminal-socket.js"), ("POST", "access.js")}
     for path in web_files(".js"):
         text = path.read_text()
         for word in forbidden:
-            # a única exceção: o script do socket do terminal, que só abre e lê
-            if word == "WebSocket" and path.name == "terminal-socket.js":
+            if (word, path.name) in allowed:
                 continue
             assert word not in text, f"{word} em {path.name}"
+        if path.name != "access.js":
+            assert "BroadcastChannel" not in text, path.name
+    access = read_web_file("access.js")
+    assert access.count("POST") == 2
+    assert access.count('method: "POST"') == 2
+    login = access.index('"/terminals/login"')
+    logout = access.index('"/terminals/logout"')
+    posts = [match.start() for match in re.finditer(r'method: "POST"', access)]
+    assert login < posts[0] < login + 120
+    assert logout < posts[1] < logout + 120
 
 
 def test_local_storage_is_only_used_by_the_color_scripts():
@@ -344,7 +382,7 @@ def test_local_storage_is_only_used_by_the_color_scripts():
 def test_the_color_map_uses_one_key_and_only_get_item_and_set_item():
     colors = read_web_file("colors.js")
 
-    assert re.findall(r'"cidadolandia\.[a-z]+"', colors) == ['"cidadolandia.cores"']
+    assert re.findall(r'"agentboard\.[a-z]+"', colors) == ['"agentboard.cores"']
     for word in ["removeItem", "clear(", ".key(", "length"]:
         assert word not in colors, word
     lines = colors.splitlines()
@@ -663,7 +701,9 @@ PANEL_TEXTS = [
     "Fechar terminal",
     "Abrir em tela cheia",
     "Token do servidor",
-    "Mostrar terminal",
+    "Entrar",
+    "Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token. "
+    "O acesso vale 8 horas neste navegador.",
     "Somente leitura: o que você digita não chega à sessão.",
     "O token não confere. Copie de novo do terminal onde o servidor foi iniciado.",
     "A visualização de terminais está desligada. "
@@ -685,15 +725,34 @@ def own_scripts():
     return {path.name: path.read_text() for path in web_files(".js")}
 
 
-def test_the_socket_script_has_one_send_and_it_is_the_open_message():
+def function_body(text, start):
+    """o corpo da função que começa em `start`, contando as chaves."""
+    opening = text.index("{", start)
+    depth = 0
+    for position in range(opening, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[position], 0)
+        if depth == 0:
+            return text[opening : position + 1]
+    raise AssertionError("função sem fim")
+
+
+def test_the_socket_script_has_two_sends_the_open_message_and_the_input():
     socket = read_web_file("terminal-socket.js")
 
-    assert socket.count(".send(") == 1
-    send_position = socket.index(".send(")
-    assert (
-        socket.index("socket.onopen = () => {") < send_position < socket.index("socket.onmessage")
-    )
-    assert 'socket.send(JSON.stringify({ type: "open"' in socket
+    assert socket.count(".send(") == 2
+    first, second = [match.start() for match in re.finditer(r"\.send\(", socket)]
+    # o primeiro continua sendo a abertura, dentro do onopen
+    assert socket.index("socket.onopen = () => {") < first < socket.index("socket.onmessage")
+    assert 'socket.send(JSON.stringify({ type: "open", project, session, ...modeField }))' in socket
+    # o segundo só existe dentro de sendInput, depois de conferir o controle e a conexão ao vivo
+    assert "token" not in socket
+    send_input = function_body(socket, socket.index("sendInput(text)"))
+    assert socket.index("sendInput(text)") < second < socket.index("sendInput(text)") + 400
+    assert 'JSON.stringify({ type: "input", data: text })' in send_input
+    guard = send_input[: send_input.index(".send(")]
+    assert "controlEnabled" in guard
+    assert 'state !== "live"' in guard
+    assert "return false" in guard
     # nenhuma função exportada devolve o socket nem um jeito de enviar
     exported = re.findall(r"export (?:async )?function (\w+)", socket)
     assert sorted(exported) == [
@@ -703,7 +762,9 @@ def test_the_socket_script_has_one_send_and_it_is_the_open_message():
         "socketUrl",
     ]
     returned = socket[socket.rindex("  return {") :]
-    assert re.findall(r"^    (\w+)\(\)", returned, re.MULTILINE) == ["stop"]
+    assert re.findall(r"^    (\w+)\(", returned, re.MULTILINE) == ["stop", "sendInput"]
+    assert "return current" not in returned
+    assert "return socket" not in returned
     assert "current" not in returned.split("stop()")[0]
 
 
@@ -722,29 +783,47 @@ EVERYTHING_THE_USER_DOES = [
 ]
 
 
+# o único que ouve o teclado da aba: só o que o controle precisa, e nada do que ele não usa
+KEYBOARD_SCRIPT_MAY_USE = {"onData", "keydown", "paste", "wheel"}
+
+
 def test_no_script_listens_to_what_the_user_types_or_pastes():
     for name, text in own_scripts().items():
         for word in EVERYTHING_THE_USER_DOES:
             # a pasta é um <li>: só o teclado do main.js a ativa com Enter e Espaço, e nada mais
             if name == "main.js" and word == "keydown":
                 continue
+            if name == "terminal-keyboard.js" and word in KEYBOARD_SCRIPT_MAY_USE:
+                continue
             assert word not in text, f"{word} em {name}"
     main = read_web_file("main.js")
     assert main.count('"keydown"') == 1
     assert 'event.key === "Enter" || event.key === " "' in main
+    for call in [".paste(", "attachCustomWheelEventHandler", "attachCustomKeyEventHandler"]:
+        users = [name for name, text in own_scripts().items() if call in text]
+        assert users == ["terminal-keyboard.js"], call
 
 
 def test_the_terminal_script_makes_the_terminal_read_only():
     script = read_web_file("terminal.js")
 
+    # o xterm só emite dados quando o controle está ligado
     for setting in [
-        "disableStdin: true",
+        "disableStdin: !",
         "scrollback: 0",
         "cursorBlink: false",
         'cursorInactiveStyle: "block"',
         "tabIndex = -1",
     ]:
         assert setting in script, setting
+    assert "disableStdin: true" not in script.replace("disableStdin: !", "")
+    # quem ouve e envia é o módulo do teclado: este script só lhe entrega o jeito de enviar
+    assert "onData" not in script
+    assert "sendInput(" not in script
+    assert script.count("bindKeyboard({") == 1
+    call = script.index("bindKeyboard({")
+    enclosing = script[script.rindex("\nfunction ", 0, call) : call]
+    assert 'document.body.dataset.mode === "full"' in enclosing
 
 
 def test_the_read_only_notice_is_always_on_the_terminal():
@@ -767,7 +846,8 @@ def test_the_fullscreen_call_has_no_noopener():
     assert callers == ["terminal-link.js"]
     link = scripts["terminal-link.js"]
     assert link.count("window.open(") == 1
-    assert re.search(r"window\.open\(\s*\w+\s*,\s*\w+\s*\)", link)
+    assert re.search(r"window\.open\(\s*\w+\s*,\s*\w+\s*,\s*\w+\s*\)", link)
+    assert 'WINDOW_FEATURES = "popup=yes,' in link
     for name, text in scripts.items():
         assert "noopener" not in text, name
 
@@ -775,15 +855,18 @@ def test_the_fullscreen_call_has_no_noopener():
 def test_the_token_is_stripped_from_the_address():
     scripts = own_scripts()
 
-    assert "history.replaceState" in scripts["terminal.js"]
-    assert "history.replaceState" in scripts["main.js"]
-    assert "replaceUrl(" in scripts["terminals.js"]
+    # quem lê o token do endereço é o acesso: ele o tira de lá antes de mandar
+    assert "history.replaceState" in scripts["access.js"]
+    access = scripts["access.js"]
+    take = function_body(access, access.index("function takeTokenFromAddress"))
+    assert take.index("replaceUrl(") < take.index("sendToken(")
     for name, text in scripts.items():
         for word in ["history.state", "history.pushState", "location.assign", "location.replace("]:
             assert word not in text, f"{word} em {name}"
         assert not re.search(r"location\.(hash|href|search)\s*=[^=]", text), name
     for name in ("terminal.js", "terminals.js", "terminal-socket.js", "terminal-link.js"):
         assert "localStorage" not in scripts[name], name
+    assert "localStorage" not in access
 
 
 def test_the_title_is_set_with_text_only():
@@ -874,10 +957,11 @@ def test_the_terminal_page_has_the_state_and_the_connection_banner():
     assert re.search(r'<p id="connection-banner" role="alert" hidden>', page)
 
 
-def test_the_terminal_page_reacts_to_a_drop_a_refusal_and_a_refused_token():
+def test_the_terminal_page_reacts_to_a_drop_a_refusal_and_a_refused_access():
     script = read_web_file("terminal.js")
 
-    assert "onTokenRejected" in script
+    assert "onAccessRefused" in script
+    assert "onTokenRejected" not in script
     assert "onRefused" in script
     assert "banner.hidden" in script
     assert "terminal.reset()" in script and "terminal.resize(columns, rows)" in script
@@ -900,3 +984,47 @@ def test_a_session_that_is_not_found_gets_its_own_message_in_portuguese():
     assert "4404: MESSAGES.sessionGone" in script
     assert "4403: MESSAGES.disabled" in script
     assert "Esta sessão do tmux não foi encontrada." in texts
+
+
+def test_the_keyboard_script_keeps_nothing():
+    script = read_web_file("terminal-keyboard.js")
+
+    for word in [
+        "localStorage",
+        "sessionStorage",
+        "document.cookie",
+        "history.",
+        "console.",
+        "innerHTML",
+        "location",
+        "JSON.stringify",
+    ]:
+        assert word not in script, word
+    # nenhuma variável do módulo guarda o que se digita: no nível do arquivo só há constantes
+    assert not re.findall(r"^(?:let|var)\b", script, re.MULTILINE)
+
+
+def test_the_keyboard_notices_are_the_exact_portuguese_texts():
+    script = read_web_file("terminal-keyboard.js")
+
+    assert "Texto grande demais para colar (mais de 20.000 caracteres). Nada foi enviado." in script
+    assert "Não foi possível enviar o que você digitou à sessão. Nada foi reenviado." in script
+
+
+# o acesso é um cookie que o navegador manda sozinho: nenhum script leva o token num pedido ou num
+# endereço
+def test_only_the_access_script_enters_and_talks_to_the_other_tabs():
+    scripts = own_scripts()
+
+    for name, text in scripts.items():
+        if name != "access.js":
+            assert "/terminals/login" not in text, name
+            assert "/terminals/logout" not in text, name
+        assert "Authorization" not in text, name
+        assert "Bearer" not in text, name
+    for name in ("terminals.js", "terminal.js", "main.js"):
+        assert not re.search(r"token[:=]", scripts[name]), name
+    link = scripts["terminal-link.js"]
+    assert "token" not in function_body(link, link.index("export function buildLink"))
+    assert "token" not in function_body(link, link.index("export function openFullscreen"))
+    assert "new BroadcastChannel(ACCESS_CHANNEL)" in scripts["access.js"]

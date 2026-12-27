@@ -16,9 +16,10 @@ WebSocket) e o xterm.js, copiado para `src/agentboard/web` sem CDN (licença em 
 
 - Instalar: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`
 - Rodar: `.venv/bin/python -m agentboard --config agentboard.toml` (copie `agentboard.example.toml`)
-- Rodar com os terminais: acrescente `--view-terminals`. O servidor gera um token a cada início e mostra na tela
-  do terminal o link `http://127.0.0.1:<porta>/#token=…`. Abra o link uma vez: o acesso vale 8 horas neste navegador
-  (botão Sair para encerrar antes)
+- Rodar com os terminais: acrescente `--view-terminals`. O servidor gera um token a cada início (e de novo a cada 8 horas),
+  grava em `agentboard.token` e mostra na tela do terminal o link `http://127.0.0.1:<porta>/#token=…`. Abra o link ou cole o
+  token na página: o acesso vale 8 horas neste navegador (botão Sair para encerrar antes). A tela cheia tem "Voltar às pastas"
+  e "Ver o que já foi escrito" (lê o histórico com `capture-pane`, só leitura)
 - Rodar com o controle (digitar na aba do terminal): acrescente `--control-terminals` a `--view-terminals`. Sozinha, ela não faz nada
 - Testar: `.venv/bin/pytest`
 - Testar a tela: `node --test "tests/js/*.test.js"` (precisa do Node 22.7 ou mais novo)
@@ -38,9 +39,11 @@ WebSocket) e o xterm.js, copiado para `src/agentboard/web` sem CDN (licença em 
   `connect-src` para o WebSocket da própria porta). O resto fica com `default-src 'self'`.
 - O servidor só age em painéis que ele mesmo listou.
 - Nenhum comando passa por shell: o tmux é chamado com lista de argumentos.
-- Conteúdo de terminal, o que se digita, o token e o acesso nunca são gravados em disco nem em log. O token vive na memória
-  do servidor e só serve para entrar: a página nunca o guarda. O acesso vive na memória do servidor (só a impressão dele) e,
-  no navegador, num cookie `HttpOnly`, `SameSite=Strict`, `Path=/terminals`, que vence em 8 horas.
+- Conteúdo de terminal, o que se digita e o acesso nunca são gravados em disco nem em log, e o token nunca vai a log. O token vive
+  na memória do servidor e só serve para entrar: a página nunca o guarda. A única cópia em disco é `agentboard.token`, ao lado do
+  arquivo de configuração: modo 0600, no `.gitignore`, trocado a cada início e a cada 8 horas e apagado quando o servidor para
+  (`token_file.py`). O acesso vive na memória do servidor (só a impressão dele) e, no navegador, num cookie `HttpOnly`,
+  `SameSite=Strict`, `Path=/terminals`, que vence em 8 horas.
 - O servidor aceita conexões apenas da própria máquina (127.0.0.1).
 - Não gravar código, comandos nem segredos vindos dos eventos.
 - Falha na tela nunca pode atrapalhar o Claude Code.

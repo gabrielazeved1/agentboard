@@ -761,7 +761,7 @@ def test_no_script_listens_to_what_the_user_types_or_pastes():
     assert 'event.key === "Enter" || event.key === " "' in main
     for call in [".paste(", "attachCustomWheelEventHandler", "attachCustomKeyEventHandler"]:
         users = [name for name, text in own_scripts().items() if call in text]
-        assert set(users) <= {"terminal-keyboard.js"}, call
+        assert users == ["terminal-keyboard.js"], call
 
 
 def test_the_terminal_script_makes_the_terminal_read_only():

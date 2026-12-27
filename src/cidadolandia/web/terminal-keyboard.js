@@ -119,8 +119,32 @@ export function isTerminalReport(data) {
   return TERMINAL_REPORTS.test(data);
 }
 
+// tab e esc vão à sessão, então a saída do terminal precisa de outra tecla
+export const EXIT_KEY = { key: "Escape", shiftKey: true };
+
+export function isExitKey(event) {
+  return (
+    event.type === "keydown" &&
+    event.key === EXIT_KEY.key &&
+    event.shiftKey === EXIT_KEY.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey
+  );
+}
+
 // liga o teclado ao terminal e devolve como desligar. não pede foco: digitar começa com um clique
-export function bindKeyboard({ terminal, container, model, send, notify, onSent = () => {} }) {
+export function bindKeyboard({
+  terminal,
+  container,
+  model,
+  send,
+  notify,
+  focusStatus,
+  win,
+  doc,
+  onSent = () => {},
+}) {
   const data = terminal.onData((text) => {
     if (isTerminalReport(text) || !model.canSend()) {
       return;
@@ -147,6 +171,27 @@ export function bindKeyboard({ terminal, container, model, send, notify, onSent 
     terminal.paste(cleanPaste(text));
   };
   container.addEventListener("paste", pasted, { capture: true });
+  const leave = () => {
+    terminal.blur();
+    model.setFocused(false);
+  };
+  // shift+esc não vai à sessão: tira o foco do terminal e o leva ao texto de estado
+  terminal.attachCustomKeyEventHandler((event) => {
+    if (!isExitKey(event)) {
+      return true;
+    }
+    leave();
+    focusStatus();
+    return false;
+  });
+  // janela sem foco ou aba escondida: ao voltar, digitar só recomeça com um novo clique
+  const hidden = () => {
+    if (doc.visibilityState === "hidden") {
+      leave();
+    }
+  };
+  win.addEventListener("blur", leave);
+  doc.addEventListener("visibilitychange", hidden);
   // a roda viraria setas para a sessão: o xterm a ignora e a página rola como sempre
   terminal.attachCustomWheelEventHandler(() => false);
   const focused = () => model.setFocused(true);
@@ -157,6 +202,8 @@ export function bindKeyboard({ terminal, container, model, send, notify, onSent 
   return function dispose() {
     data.dispose();
     container.removeEventListener("paste", pasted, { capture: true });
+    win.removeEventListener("blur", leave);
+    doc.removeEventListener("visibilitychange", hidden);
     terminal.textarea.removeEventListener("focus", focused);
     terminal.textarea.removeEventListener("blur", unfocused);
     model.setFocused(false);

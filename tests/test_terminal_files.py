@@ -202,3 +202,22 @@ def test_the_keyboard_texts_are_portuguese_and_show_no_folder_of_the_machine():
         assert folder not in texts, folder
     assert "/Users/" not in script
     assert "/home/" not in script
+
+
+def test_the_token_form_is_outside_the_terminal_and_the_status_can_take_the_focus():
+    html = read_web_file("terminal.html")
+
+    terminal = re.search(r'<div id="terminal"[^>]*>(.*?)</div>', html, re.DOTALL)
+    assert terminal.group(1).strip() == ""
+    assert 'id="token-form"' not in terminal.group(1)
+    assert 'id="token-input"' not in terminal.group(1)
+    assert re.search(r'<span[^>]*id="keyboard-state"[^>]*tabindex="-1"', html)
+
+
+def test_the_way_out_is_written_where_one_types():
+    script = read_web_file("terminal-keyboard.js")
+    typing = re.search(r"typing: \(where\) => `([^`]*)`", script).group(1)
+
+    assert "Shift+Esc" in typing
+    # sem foco, a dica de saída vai no nome acessível do terminal
+    assert "Aperte Shift+Esc para sair." in script

@@ -5,6 +5,8 @@ import {
   bindKeyboard,
   cleanPaste,
   createKeyboardModel,
+  EXIT_KEY,
+  isExitKey,
   isTerminalReport,
   keyboardState,
   keyboardText,
@@ -692,4 +694,139 @@ test("a send that went out is told, so an old notice can go away", () => {
   terminal.emit("ok");
 
   assert.deepEqual(told, ["input-failed", "sent"]);
+});
+
+
+function key(overrides) {
+  return {
+    type: "keydown",
+    key: "Escape",
+    shiftKey: false,
+    ctrlKey: false,
+    altKey: false,
+    metaKey: false,
+    ...overrides,
+  };
+}
+
+test("the way out is Shift+Esc and only Shift+Esc pressed down", () => {
+  assert.deepEqual(EXIT_KEY, { key: "Escape", shiftKey: true });
+  assert.equal(isExitKey(key({ shiftKey: true })), true);
+  for (const other of [
+    key({}),
+    key({ key: "Tab", shiftKey: true }),
+    key({ shiftKey: true, ctrlKey: true }),
+    key({ shiftKey: true, altKey: true }),
+    key({ shiftKey: true, metaKey: true }),
+    key({ shiftKey: true, type: "keyup" }),
+    key({ shiftKey: true, type: "keypress" }),
+  ]) {
+    assert.equal(isExitKey(other), false, JSON.stringify(other));
+  }
+});
+
+test("Shift+Esc leaves the terminal, moves the focus to the status and sends nothing", () => {
+  const terminal = new FakeTerminal();
+  const model = createKeyboardModel(() => {});
+  const sent = [];
+  let statusFocused = 0;
+  bindKeyboard({
+    terminal,
+    container: new FakeTarget(),
+    model,
+    send: (text) => sent.push(text) > 0,
+    notify: () => {},
+    focusStatus: () => {
+      statusFocused += 1;
+    },
+    win: new FakeTarget(),
+    doc: new FakeTarget(),
+  });
+  model.setConnection("live");
+  model.setControl("on");
+  terminal.textarea.dispatch("focus");
+
+  const goesOn = terminal.keyHandler(key({ shiftKey: true }));
+
+  assert.equal(goesOn, false);
+  assert.equal(terminal.blurred, 1);
+  assert.equal(statusFocused, 1);
+  assert.equal(model.state(), "unfocused");
+  assert.deepEqual(sent, []);
+});
+
+test("Tab, Esc, Enter, arrows, Ctrl+C and the other keys go on to the terminal and keep the focus", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  for (const event of [
+    key({ key: "Tab" }),
+    key({ key: "Tab", shiftKey: true }),
+    key({}),
+    key({ key: "Enter" }),
+    key({ key: "ArrowUp" }),
+    key({ key: "c", ctrlKey: true }),
+    key({ key: "F1" }),
+    key({ key: "b", altKey: true }),
+    key({ shiftKey: true, type: "keyup" }),
+  ]) {
+    assert.equal(context.terminal.keyHandler(event), true, JSON.stringify(event));
+  }
+  assert.equal(context.terminal.blurred, 0);
+  assert.equal(context.model.state(), "typing");
+});
+
+test("a window that loses the focus takes it from the terminal, and coming back sends nothing", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  context.win.dispatch("blur");
+  assert.equal(context.terminal.blurred, 1);
+  assert.equal(context.model.state(), "unfocused");
+
+  context.win.dispatch("focus");
+  context.terminal.emit("depois de voltar");
+  assert.equal(context.model.state(), "unfocused");
+  assert.deepEqual(context.sent, []);
+
+  context.terminal.textarea.dispatch("focus");
+  context.terminal.emit("com clique");
+  assert.deepEqual(context.sent, ["com clique"]);
+});
+
+test("a hidden tab takes the focus from the terminal and a visible one does not give it back", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  context.doc.visibilityState = "hidden";
+  context.doc.dispatch("visibilitychange");
+  assert.equal(context.terminal.blurred, 1);
+  assert.equal(context.model.state(), "unfocused");
+
+  context.doc.visibilityState = "visible";
+  context.doc.dispatch("visibilitychange");
+  assert.equal(context.terminal.blurred, 1);
+  assert.equal(context.model.state(), "unfocused");
+});
+
+test("clicking out of the terminal takes the focus", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  context.terminal.textarea.dispatch("blur");
+
+  assert.equal(context.model.state(), "unfocused");
+});
+
+test("the keyboard only hears the terminal, its textarea and the container, so the token field sends nothing", () => {
+  const context = keyboardSetup();
+
+  assert.deepEqual(
+    context.terminal.textarea.listeners.map((l) => l.type).sort(),
+    ["blur", "focus"],
+  );
+  assert.deepEqual(context.container.listeners.map((l) => l.type), ["paste"]);
+  assert.deepEqual(context.win.listeners.map((l) => l.type), ["blur"]);
+  assert.deepEqual(context.doc.listeners.map((l) => l.type), ["visibilitychange"]);
+  assert.equal(context.terminal.dataListeners.length, 1);
 });

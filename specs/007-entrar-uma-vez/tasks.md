@@ -49,10 +49,10 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
 
 **Purpose**: partir de um ponto conhecido e com o aval para tocar nos testes existentes
 
-- [ ] T001 Conferir o ponto de partida: `git branch --show-current` mostra `feature/entrar-uma-vez` e `git status --short` só mostra
+- [X] T001 Conferir o ponto de partida: `git branch --show-current` mostra `feature/entrar-uma-vez` e `git status --short` só mostra
   `?? ROTEIRO.md`. Rodar `.venv/bin/pytest` (esperado 672 passam), `node --test "tests/js/*.test.js"` (323), `.venv/bin/ruff check .` e
   `.venv/bin/ruff format --check .`, e anotar os números. Se algo falhar, parar e avisar, sem consertar nesta feature.
-- [ ] T002 **Conferir as aprovações**: os grupos A a D de [test-changes.md](./test-changes.md) e o PATCH 2.0.2 da constituição foram aprovados
+- [X] T002 **Conferir as aprovações**: os grupos A a D de [test-changes.md](./test-changes.md) e o PATCH 2.0.2 da constituição foram aprovados
   pelo usuário em 2026-12-27 (anotado no arquivo). Perguntar ao usuário sobre o item **"Pendente de aprovação"** (exceção de `POST` só em
   `access.js`). Sem a resposta, **não executar T015** (a única tarefa que mexe naquele teste) nem T016 (o `access.js` quebraria o teste) e seguir
   com o resto do servidor.
@@ -63,7 +63,7 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
 
 **Purpose**: o registro de acessos, sem HTTP. Todas as histórias dependem dele.
 
-- [ ] T003 [P] Escrever `tests/test_logins.py` (novo), com `FakeClock` de `tests/conftest.py` para os dois relógios (`clock` e `wall_clock`
+- [X] T003 [P] Escrever `tests/test_logins.py` (novo), com `FakeClock` de `tests/conftest.py` para os dois relógios (`clock` e `wall_clock`
   separados), e vê-lo falhar (o módulo não existe):
   - `Logins.open(token_digitado, token_certo)` com o token certo devolve um valor de cookie de 43 caracteres url-safe e `expires_in == 28800`.
     Dois `open` dão valores diferentes.
@@ -81,7 +81,7 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
   - Limite, com `MAX_LOGINS = 32`: o 33º `open` devolve `Full` e os 32 continuam achados. Com 1 vencido entre os 32, o próximo `open` abre.
   - `open(..., replacing=valor_antigo)` abre o novo, tira o antigo e devolve as conexões dele. `close(valor)` tira e devolve as conexões. `close`
     de um desconhecido devolve lista vazia. `attach(login, conexão)` e `detach(...)` mudam o que `close` devolve.
-- [ ] T004 Criar `src/agentboard/logins.py` (novo) até a T003 passar, como em [data-model.md](./data-model.md): constantes `LOGIN_SECONDS = 28_800`,
+- [X] T004 Criar `src/agentboard/logins.py` (novo) até a T003 passar, como em [data-model.md](./data-model.md): constantes `LOGIN_SECONDS = 28_800`,
   `MAX_LOGINS = 32`, `MAX_WRONG = 5`, `WRONG_WINDOW_SECONDS = 60` e `LOCK_SECONDS = 60`. Classes `Login` (`repr` sem impressão nem conexões) e
   `Logins(clock=time.monotonic, wall_clock=time.time)`, mais os motivos de recusa `WrongToken`, `Locked(retry_after)` e `Full`. O token é conferido
   com `secrets.compare_digest` sobre bytes, como em `TerminalAccess.accepts_token`, depois de `strip()`. Rodar a suíte inteira (nada mais muda).
@@ -100,7 +100,7 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
 
 ### Testes da US1 (escrever antes e ver falhar)
 
-- [ ] T005 [P] [US1] Escrever `tests/test_terminal_login.py` (novo), com a fixture `signed_out_client` da T006 (ou um `TestClient` próprio
+- [X] T005 [P] [US1] Escrever `tests/test_terminal_login.py` (novo), com a fixture `signed_out_client` da T006 (ou um `TestClient` próprio
   até ela existir):
   - `POST /terminals/login` com `{"token": TERMINAL_TOKEN}`, `Origin: http://127.0.0.1:8765` e `Content-Type: application/json`: 200,
     `{"expires_in": 28800}`, `Cache-Control: no-store` e um `Set-Cookie` com `agentboard_access=`, `Max-Age=28800`, `Path=/terminals`,
@@ -113,7 +113,7 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
   - `GET /terminals/sessions?project=api` com o cookie: 200, a lista de sempre. Só com `Authorization: Bearer <TERMINAL_TOKEN>` e sem cookie: 401.
   - WebSocket com o cabeçalho `Cookie` do acesso e `{"type":"open","project":"api","session":"api-dev"}`: recebe `ready`. Sem cookie: fecha
     com 4401 e o tmux falso não abre cliente. Com o campo `token` a mais na mensagem: fecha com 4400.
-- [ ] T006 [US1] Aplicar o **grupo A** de [test-changes.md](./test-changes.md):
+- [X] T006 [US1] Aplicar o **grupo A** de [test-changes.md](./test-changes.md):
   - Em `tests/conftest.py`: função `sign_in(client)`, que faz o `POST /terminals/login` com o token e a origem local e confere 200.
     `make_terminal_client` a chama antes de devolver o cliente. Nova fixture `signed_out_client`, que não entra.
   - Os clientes montados à mão com `add_terminal_routes` (`tests/test_terminal_control.py::make_watching_control_client`, `tests/test_terminal_stream.py`
@@ -125,13 +125,13 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
   - Tirar o uso de `BEARER` em `tests/test_terminal_access.py` e `tests/test_terminal_privacy.py`.
   - `tests/test_terminal_uvicorn.py`: `OPEN` sem token. `open_for_typing` e os outros que abrem WebSocket entram antes por `urllib` (com
     `Origin` local) e mandam `additional_headers={"Cookie": ...}` ao `websockets.sync.client.connect`.
-- [ ] T007 [US1] Aplicar o **grupo B** de [test-changes.md](./test-changes.md), cada teste exatamente como a tabela diz (nomes novos, casos novos
+- [X] T007 [US1] Aplicar o **grupo B** de [test-changes.md](./test-changes.md), cada teste exatamente como a tabela diz (nomes novos, casos novos
   e o caso do token antigo **recusado**), e o `CONTROL_LINE` de `tests/test_main.py` com o texto de [contracts/access-api.md](./contracts/access-api.md).
   Rodar: os testes de terminal falham (esperado, o servidor ainda pede o token).
 
 ### Implementação da US1 (servidor)
 
-- [ ] T008 [US1] Em `src/agentboard/terminal_api.py`, até T005, T006 e T007 passarem:
+- [X] T008 [US1] Em `src/agentboard/terminal_api.py`, até T005, T006 e T007 passarem:
   - Constantes `ACCESS_COOKIE = "agentboard_access"`, `LOGIN_MAX_BYTES = 1024`. Tirar `bearer_token` e `BEARER_PREFIX`.
   - `add_terminal_routes(app, config, access, tmux, logins, ...)`, com `logins` vindo de `create_app` em `src/agentboard/api.py`, que ganha o
     parâmetro `logins=None` e cria `Logins()` quando vier `None`.
@@ -142,12 +142,12 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
     Sem acesso, fecha com `CLOSE_BAD_TOKEN` (4401, comentário: "sem acesso válido"). Com acesso, `logins.attach(login, conexão)` antes de servir,
     e `detach` no `finally`.
   - Nada de `logging` com o corpo, o token ou o cookie.
-- [ ] T009 [US1] Em `src/agentboard/__main__.py`: `CONTROL_NOTICE = "Controle ligado: quem tiver o token pode digitar nas sessões. Quem entrar fica com acesso por 8 horas."`.
+- [X] T009 [US1] Em `src/agentboard/__main__.py`: `CONTROL_NOTICE = "Controle ligado: quem tiver o token pode digitar nas sessões. Quem entrar fica com acesso por 8 horas."`.
   Rodar a suíte Python inteira. Commit: `feat: entra com o token e guarda o acesso`.
 
 ### Testes da US1 (página)
 
-- [ ] T010 [P] [US1] Escrever `tests/js/access.test.js` (novo), com `fetch`, canal, relógio e endereço falsos, e vê-lo falhar:
+- [X] T010 [P] [US1] Escrever `tests/js/access.test.js` (novo), com `fetch`, canal, relógio e endereço falsos, e vê-lo falhar:
   - `createAccess({ fetch, channel, now, readHash, replaceUrl })`. `check()`: `GET /terminals/access` com `{ cache: "no-store" }`. 200 dá
     `state() === "signed-in"` e `expiresAt() === now() + expires_in * 1000`. 401 dá `"signed-out"`.
   - `enter(texto)`: aceita o token puro ou o link inteiro (`parseTokenInput`). Faz **um** `fetch("/terminals/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) })`.
@@ -158,28 +158,28 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
   - `untilText(now, expiresAt)`: `"Acesso até 18:30"`, e `"Acesso até amanhã, 08:15"` quando vence no dia seguinte.
   - `REASON_TEXTS` com os 7 textos exatos de [contracts/access-screen.md](./contracts/access-screen.md), e nenhum contém o token passado.
   - Nada do objeto devolvido guarda o token: depois de `enter`, `JSON.stringify` das chaves e dos estados não contém o token.
-- [ ] T011 [P] [US1] Aplicar o **grupo D** de [test-changes.md](./test-changes.md) em `tests/js/terminals.test.js`, `tests/js/terminal-link.test.js`,
+- [X] T011 [P] [US1] Aplicar o **grupo D** de [test-changes.md](./test-changes.md) em `tests/js/terminals.test.js`, `tests/js/terminal-link.test.js`,
   `tests/js/main.test.js`, `tests/js/terminal-socket.test.js` e `tests/js/terminal-keyboard.test.js`, cada teste como a tabela diz. Rodar e ver falhar.
-- [ ] T012 [P] [US1] Aplicar o **grupo C** de [test-changes.md](./test-changes.md) em `tests/test_web_files.py`, `tests/test_terminal_files.py` e
+- [X] T012 [P] [US1] Aplicar o **grupo C** de [test-changes.md](./test-changes.md) em `tests/test_web_files.py`, `tests/test_terminal_files.py` e
   `tests/test_privacy.py` (`access-leave` nas listas de controles, `history.replaceState` em `access.js`, abertura sem `token`, `onAccessRefused`,
   `access.js` em `SCRIPTS` e `/access.js` nos caminhos de privacidade). Acrescentar em `tests/test_terminal_files.py`:
   - `terminal.html` e `index.html` têm `#access` com `hidden`, `#access-until` e `<button id="access-leave" type="button">Sair</button>`.
   - O botão do `#token-form` diz `Entrar`, e a ajuda termina com `O acesso vale 8 horas neste navegador.`.
   - `body[data-mode="embed"] #access` está no grupo de `display: none` do `terminal.css`.
-- [ ] T013 [US1] Teste novo em `tests/test_web_files.py`: `access.js` é o único script com `BroadcastChannel` e com `/terminals/login`. Nenhum
+- [X] T013 [US1] Teste novo em `tests/test_web_files.py`: `access.js` é o único script com `BroadcastChannel` e com `/terminals/login`. Nenhum
   script tem `Authorization` nem `Bearer`. `terminal-link.js` e `terminals.js` não montam endereço com `token`.
 
 ### Implementação da US1 (página)
 
-- [ ] T014 [US1] Criar `src/agentboard/web/access.js` (novo) até a T010 passar. Exporta `createAccess`, `untilText` e `REASON_TEXTS`, e importa
+- [X] T014 [US1] Criar `src/agentboard/web/access.js` (novo) até a T010 passar. Exporta `createAccess`, `untilText` e `REASON_TEXTS`, e importa
   `parseTokenInput` de `terminals.js` e `parseLink`/`stripToken` de `terminal-link.js` (ou move `parseTokenInput` para cá, se o import criar
   ciclo, ajustando o teste do grupo D). Canal real: `new BroadcastChannel("agentboard-access")`, criado só por quem usa a página (o módulo recebe
   o canal por parâmetro, para o teste).
-- [ ] T015 [US1] **Só depois da aprovação da T002**: aplicar o item pendente de [test-changes.md](./test-changes.md) em
+- [X] T015 [US1] **Só depois da aprovação da T002**: aplicar o item pendente de [test-changes.md](./test-changes.md) em
   `tests/test_web_files.py::test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things` (exceção `POST` só em `access.js`,
   exatamente dois `method: "POST"`, para `/terminals/login` e `/terminals/logout`; `BroadcastChannel` só em `access.js`). Até lá, o `access.js`
   da T014 fica fora do commit.
-- [ ] T016 [US1] Ligar a página ao acesso, até T011, T012 e T013 passarem:
+- [X] T016 [US1] Ligar a página ao acesso, até T011, T012 e T013 passarem:
   - `src/agentboard/web/terminal-link.js`: `buildLink` e `openFullscreen` sem token. `applyHashChange` só decide a troca de sessão.
   - `src/agentboard/web/terminal-socket.js`: a abertura é `{ type: "open", project, session, ...modeField }`. 4401, 4402 e 4410 param as tentativas
     e chamam `onAccessRefused(motivo)` (`"refused"`, `"expired"`, `"ended"`). Some `token` do arquivo.
@@ -189,7 +189,7 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
   - `src/agentboard/web/terminal.js`: sem a variável `token`. `start` pergunta `access.check()`: com acesso conecta, sem acesso mostra o formulário.
     `onAccessRefused` mostra o formulário com o texto do motivo. Entrar reconecta sem recarregar.
   - `src/agentboard/web/main.js`: cria o acesso (com o canal real), chama `takeTokenFromAddress()` ao abrir e passa o acesso ao painel.
-- [ ] T017 [US1] HTML e CSS, até a T012 passar: `#access` (com `#access-until` e o botão `Sair`) no `header` de `src/agentboard/web/index.html` e
+- [X] T017 [US1] HTML e CSS, até a T012 passar: `#access` (com `#access-until` e o botão `Sair`) no `header` de `src/agentboard/web/index.html` e
   no fim do `#terminal-bar` de `src/agentboard/web/terminal.html`. Botão `Entrar`, ajuda com as 8 horas. Estilo em `src/agentboard/web/screen.css`
   e `src/agentboard/web/terminal.css`, com `body[data-mode="embed"] #access` escondido. A barra mostra a hora com `untilText` e fica `hidden`
   sem acesso. Rodar tudo (pytest, node, ruff). Commits: `feat: a página entra uma vez e usa o acesso` e, se for separado,
@@ -208,7 +208,7 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
 
 ### Testes da US2
 
-- [ ] T018 [P] [US2] Em `tests/test_terminal_login.py`:
+- [X] T018 [P] [US2] Em `tests/test_terminal_login.py`:
   - `GET /terminals/sessions` e `GET /terminals/access` com o cookie e `Origin: http://127.0.0.1:3000` (outra porta): 403. Com `Sec-Fetch-Site: same-site`
     e sem `Origin`: 403. Com `Sec-Fetch-Site: same-origin`: 200. Sem nenhum dos dois: 200.
   - `POST /terminals/login` com `Origin: http://127.0.0.1:3000`: 403 sem cookie. Com `Content-Type: application/x-www-form-urlencoded`, como um
@@ -218,16 +218,16 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
     Uma errada com corpo malformado (400) não conta.
   - Limite: 32 entradas abertas, a 33ª dá 503 `{"detail": "muitos acessos abertos"}`, e o cookie da 1ª continua dando 200 em `access`.
   - Em nenhuma resposta de nenhuma rota (corpo e cabeçalhos, exceto o `Set-Cookie` do próprio `login`) aparece o valor do cookie ou o token.
-- [ ] T019 [P] [US2] Em `tests/test_terminal_privacy.py`, como o grupo B diz: os dois fluxos ganham entrar, uma tentativa errada, a trava e sair. Os
+- [X] T019 [P] [US2] Em `tests/test_terminal_privacy.py`, como o grupo B diz: os dois fluxos ganham entrar, uma tentativa errada, a trava e sair. Os
   segredos procurados em log (`caplog` DEBUG), `capsys`, arquivos alterados, respostas, quadros, `repr(vars(app.state))`, `repr` de `Logins` e de
   `Login` passam a ser o marcador, o token **e o valor do cookie**.
-- [ ] T020 [P] [US2] Em `tests/test_terminal_uvicorn.py`: com o Uvicorn de verdade, o `login` por `urllib` devolve o `Set-Cookie`. O
+- [X] T020 [P] [US2] Em `tests/test_terminal_uvicorn.py`: com o Uvicorn de verdade, o `login` por `urllib` devolve o `Set-Cookie`. O
   `websockets.sync.client.connect` com `additional_headers={"Cookie": "agentboard_access=<valor>"}` recebe `ready`. Sem o cabeçalho, fecha com 4401.
   Com o cookie e a mensagem antiga (com `token`), fecha com 4400.
 
 ### Implementação da US2
 
-- [ ] T021 [US2] Em `src/agentboard/terminal_api.py`, até T018, T019 e T020 passarem: a regra de origem dos `GET` com `Sec-Fetch-Site`
+- [X] T021 [US2] Em `src/agentboard/terminal_api.py`, até T018, T019 e T020 passarem: a regra de origem dos `GET` com `Sec-Fetch-Site`
   ([contracts/access-api.md](./contracts/access-api.md), "Regras comuns"), o `Origin` obrigatório nos `POST`, o 415, e o 429 com `Retry-After` e
   `retry_after` no corpo. Nenhuma tentativa é registrada com o texto. Rodar tudo. Commit: `feat: protege o acesso de outra porta e de tentativas`.
 
@@ -244,7 +244,7 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
 
 ### Testes da US3
 
-- [ ] T022 [P] [US3] Em `tests/test_terminal_login.py`:
+- [X] T022 [P] [US3] Em `tests/test_terminal_login.py`:
   - `POST /terminals/logout` com o cookie: 204 e um `Set-Cookie` com `agentboard_access=`, `Max-Age=0` e `Path=/terminals`. Depois, `access` e
     `sessions` dão 401 e o WebSocket com o cookie antigo fecha com 4401.
   - `logout` sem cookie: 204. `logout` com `Origin` de fora: 403, e o acesso continua.
@@ -252,7 +252,7 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
     ao tmux falso depois do fechamento (`fake_tmux_scenario.typed()`).
   - Um `login` novo trazendo o cookie válido anterior fecha as conexões do anterior com 4410, e o cookie anterior passa a dar 401.
   - Dois clientes com acessos diferentes: `logout` de um não afeta o outro (`access` 200 e o WebSocket dele continua recebendo).
-- [ ] T023 [P] [US3] Em `tests/js/access.test.js`, `tests/js/terminals.test.js` e `tests/js/terminal-socket.test.js`:
+- [X] T023 [P] [US3] Em `tests/js/access.test.js`, `tests/js/terminals.test.js` e `tests/js/terminal-socket.test.js`:
   - `leave()` faz `fetch("/terminals/logout", { method: "POST" })`, posta `"left"` no canal e fica `signed-out`.
   - Ouvir `"left"` ou `"entered"` no canal chama `check()` e avisa quem assina (`onChange`).
   - No painel, Sair (ou `"left"` de outra aba) põe o iframe em `about:blank`, mostra o formulário com o texto "encerrado" e põe o foco no campo.
@@ -261,11 +261,11 @@ troca a credencial, mas só com a US2 a trava, o limite e a origem de outra port
 
 ### Implementação da US3
 
-- [ ] T024 [US3] Servidor, até a T022 passar: `POST /terminals/logout` em `src/agentboard/terminal_api.py`. Cada conexão registra no acesso um
+- [X] T024 [US3] Servidor, até a T022 passar: `POST /terminals/logout` em `src/agentboard/terminal_api.py`. Cada conexão registra no acesso um
   fim (um `asyncio.Future` resolvido com o código). `logout` e a troca no `login` resolvem com `CLOSE_ACCESS_ENDED = 4410`. `keep_streaming` espera
   esse fim junto das outras tarefas e, quando ele resolve, fecha a conexão com o código e cancela a entrega de teclas (a fila não sai, regra da 006).
   Commit: `feat: sair encerra o acesso e os terminais`.
-- [ ] T025 [US3] Página, até a T023 passar: `leave` e o canal em `src/agentboard/web/access.js`, o botão `#access-leave` em `main.js` e `terminal.js`,
+- [X] T025 [US3] Página, até a T023 passar: `leave` e o canal em `src/agentboard/web/access.js`, o botão `#access-leave` em `main.js` e `terminal.js`,
   e a reação a `"left"`/`"entered"` em `terminals.js` e `terminal.js`. Rodar tudo. Commit: `feat: botão Sair e aviso entre abas`.
 
 **Checkpoint**: Sair funciona em todas as abas.
@@ -281,12 +281,12 @@ mostra o texto certo para cada caso (automático. Manual: quickstart seção 3, 
 
 ### Testes da US4
 
-- [ ] T026 [P] [US4] Em `tests/test_terminal_login.py`, com `Logins` de relógios falsos e `add_terminal_routes(..., expiry_check_seconds=0.05)`:
+- [X] T026 [P] [US4] Em `tests/test_terminal_login.py`, com `Logins` de relógios falsos e `add_terminal_routes(..., expiry_check_seconds=0.05)`:
   - Um WebSocket aberto fecha com **4402** depois de avançar o `monotonic` 28.800 s, e também depois de avançar só o `wall` 28.800 s (a máquina
     dormiu), em até 1 s de espera real. Uma tecla na fila não chega ao tmux falso depois.
   - Depois de vencer: `access` 401 e `sessions` 401. Um `login` novo dá `expires_in == 28800` contado a partir dele.
   - Servidor reiniciado (app novo com `Logins` novo e outro token): o cookie antigo dá 401 em `access` e 4401 no WebSocket.
-- [ ] T027 [P] [US4] Em `tests/js/terminal-socket.test.js` e `tests/js/terminals.test.js` (ou o teste da página do terminal que já existe):
+- [X] T027 [P] [US4] Em `tests/js/terminal-socket.test.js` e `tests/js/terminals.test.js` (ou o teste da página do terminal que já existe):
   - 4402 chama `onAccessRefused("expired")` e não tenta de novo.
   - A página mostra `O acesso venceu. Entre de novo com o token.` para `"expired"`.
   - Para 4401 numa conexão que estava ao vivo e caiu (`stale`), mostra `O servidor foi reiniciado. Entre com o token novo, que aparece no terminal onde ele foi iniciado.`
@@ -295,7 +295,7 @@ mostra o texto certo para cada caso (automático. Manual: quickstart seção 3, 
 
 ### Implementação da US4
 
-- [ ] T028 [US4] Servidor: em `src/agentboard/terminal_api.py`, uma tarefa por conexão confere `login.expired(...)` a cada
+- [X] T028 [US4] Servidor: em `src/agentboard/terminal_api.py`, uma tarefa por conexão confere `login.expired(...)` a cada
   `EXPIRY_CHECK_SECONDS = 1` (parâmetro `expiry_check_seconds` de `add_terminal_routes`, para o teste) e resolve o fim da T024 com
   `CLOSE_ACCESS_EXPIRED = 4402`. Página: o motivo `"restarted"` em `terminal.js` e `terminals.js` (4401 depois de `stale`). Rodar tudo. Commit:
   `feat: avisa acesso vencido e servidor reiniciado`.
@@ -306,25 +306,25 @@ mostra o texto certo para cada caso (automático. Manual: quickstart seção 3, 
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T029 [P] Em `CLAUDE.md`, trocar a regra do token pelo texto de [research.md](./research.md), item 10. Na seção Comandos, a linha de
+- [X] T029 [P] Em `CLAUDE.md`, trocar a regra do token pelo texto de [research.md](./research.md), item 10. Na seção Comandos, a linha de
   `--view-terminals` acrescenta: "Abra o link uma vez: o acesso vale 8 horas neste navegador (botão Sair para encerrar antes)". Commit:
   `docs: regra do projeto sobre o acesso`.
-- [ ] T030 [P] Em `.specify/memory/constitution.md` (aprovado em 2026-12-27): princípio II com "DEVE levar um token ou um acesso aberto com ele,
+- [X] T030 [P] Em `.specify/memory/constitution.md` (aprovado em 2026-12-27): princípio II com "DEVE levar um token ou um acesso aberto com ele,
   e o servidor DEVE recusar o pedido sem eles, com um deles errado, ou com um acesso vencido ou encerrado", e
   `**Version**: 2.0.2 | **Ratified**: 2026-12-25 | **Last Amended**: 2026-12-27`. Commit: `docs: constituição aceita o acesso aberto com token`.
-- [ ] T031 [P] Notas "Atualização (feature 007)" logo depois do `**Input**` de `specs/005-terminal-ao-vivo/spec.md` e de
+- [X] T031 [P] Notas "Atualização (feature 007)" logo depois do `**Input**` de `specs/005-terminal-ao-vivo/spec.md` e de
   `specs/006-digitar-no-terminal/spec.md`, listando o que o FR-024 da 007 substitui em cada uma. Commit: `docs: marca o que a 007 substitui`.
-- [ ] T032 Rodar tudo e **mostrar o resultado ao usuário**: `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e
+- [X] T032 Rodar tudo e **mostrar o resultado ao usuário**: `.venv/bin/pytest`, `node --test "tests/js/*.test.js"`, `.venv/bin/ruff check .` e
   `.venv/bin/ruff format --check .`. Conferir `git diff chore/renomear-agentboard --stat -- tests/` e
   `git diff chore/renomear-agentboard -- tests/ | grep '^-' | grep -v '^---'`, explicando cada linha removida por um item de test-changes.md.
   Conferir `tests/test_package_data.py` (o `access.js` entra no pacote).
-- [ ] T033 Conferência manual: o quickstart, seção 2 (`curl`), o assistente faz com um servidor numa porta livre e uma configuração no
+- [X] T033 Conferência manual: o quickstart, seção 2 (`curl`), o assistente faz com um servidor numa porta livre e uma configuração no
   scratchpad, e anota. A seção 3 (navegador) **pede ao usuário**. Só marcar como feito o que foi visto. O servidor é parado pelo PID e o pote de
   cookies do `curl` é apagado.
-- [ ] T034 Acrescentar `## Cobertura` em `specs/007-entrar-uma-vez/checklists/requirements.md` (história, o que foi conferido, como, resultado),
+- [X] T034 Acrescentar `## Cobertura` em `specs/007-entrar-uma-vez/checklists/requirements.md` (história, o que foi conferido, como, resultado),
   **só** com o que foi conferido, e a lista do que falta (Chrome, Safari, Firefox, o navegador fechado e reaberto, Linux). Marcar as tarefas feitas.
   Commit: `docs: registra a cobertura da feature 007`.
-- [ ] T035 Dizer ao usuário o que foi feito e o que falta, e que o próximo passo é `/speckit-analyze` e o pull request para revisão
+- [X] T035 Dizer ao usuário o que foi feito e o que falta, e que o próximo passo é `/speckit-analyze` e o pull request para revisão
   (constituição, princípio V). **Não** mesclar nem abrir o pull request sem ele pedir.
 
 ---

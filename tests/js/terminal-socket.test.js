@@ -431,3 +431,121 @@ test("a late message from a socket that was already replaced is ignored", () => 
 
   assert.deepEqual(events.ready, []);
 });
+
+test("with the mode control the open message carries it", () => {
+  const { socket } = setup({ mode: "control" });
+
+  socket().open();
+
+  assert.deepEqual(JSON.parse(socket().sent[0]), {
+    type: "open",
+    token: TOKEN,
+    project: "api",
+    session: "api-dev",
+    mode: "control",
+  });
+});
+
+test("with the mode view the open message carries it", () => {
+  const { socket } = setup({ mode: "view" });
+
+  socket().open();
+
+  assert.equal(JSON.parse(socket().sent[0]).mode, "view");
+});
+
+test("without a mode the open message is the same as always, with no mode field", () => {
+  const { socket } = setup();
+
+  socket().open();
+
+  assert.deepEqual(Object.keys(JSON.parse(socket().sent[0])), [
+    "type",
+    "token",
+    "project",
+    "session",
+  ]);
+});
+
+test("the control frame reaches the page as true or false", () => {
+  const controls = [];
+  const { socket } = setup({ mode: "control", onControl: (enabled) => controls.push(enabled) });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  socket().receiveText({ type: "control", enabled: true });
+  socket().receiveText({ type: "control", enabled: false });
+
+  assert.deepEqual(controls, [true, false]);
+});
+
+test("a control frame that does not say true is taken as off", () => {
+  const controls = [];
+  const { socket } = setup({ mode: "control", onControl: (enabled) => controls.push(enabled) });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  socket().receiveText({ type: "control", enabled: "true" });
+  socket().receiveText({ type: "control", enabled: 1 });
+  socket().receiveText({ type: "control" });
+
+  assert.deepEqual(controls, [false, false, false]);
+});
+
+test("a control frame before ready is ignored", () => {
+  const controls = [];
+  const { socket } = setup({ mode: "control", onControl: (enabled) => controls.push(enabled) });
+  socket().open();
+
+  socket().receiveText({ type: "control", enabled: true });
+
+  assert.deepEqual(controls, []);
+});
+
+test("a control frame on a connection that was replaced is ignored", () => {
+  const controls = [];
+  const timers = fakeTimers();
+  const { sockets } = setup({
+    ...timers,
+    mode: "control",
+    onControl: (enabled) => controls.push(enabled),
+  });
+  sockets[0].open();
+  sockets[0].drop(1006);
+  timers.fire();
+
+  sockets[0].receiveText({ type: "control", enabled: true });
+
+  assert.deepEqual(controls, []);
+});
+
+test("every new connection must hear ready again before its control frame counts", () => {
+  const controls = [];
+  const timers = fakeTimers();
+  const { sockets } = setup({
+    ...timers,
+    mode: "control",
+    onControl: (enabled) => controls.push(enabled),
+  });
+  sockets[0].open();
+  sockets[0].receiveText({ type: "ready", columns: 80, rows: 24 });
+  sockets[0].receiveText({ type: "control", enabled: true });
+  sockets[0].drop(1006);
+  timers.fire();
+  sockets[1].open();
+
+  sockets[1].receiveText({ type: "control", enabled: true });
+  assert.deepEqual(controls, [true]);
+
+  sockets[1].receiveText({ type: "ready", columns: 80, rows: 24 });
+  sockets[1].receiveText({ type: "control", enabled: true });
+  assert.deepEqual(controls, [true, true]);
+});
+
+test("a page that does not listen to the control frame does not break", () => {
+  const { socket } = setup({ mode: "control" });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  assert.doesNotThrow(() => socket().receiveText({ type: "control", enabled: true }));
+});

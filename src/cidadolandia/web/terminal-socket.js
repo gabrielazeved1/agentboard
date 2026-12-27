@@ -50,6 +50,7 @@ export function openTerminalSocket({
   project,
   session,
   token,
+  mode,
   onReady,
   onOutput,
   onResize,
@@ -57,6 +58,7 @@ export function openTerminalSocket({
   onState,
   onTokenRejected,
   onRefused,
+  onControl,
   setTimer = (callback, delay) => setTimeout(callback, delay),
   clearTimer = (timer) => clearTimeout(timer),
 }) {
@@ -65,6 +67,10 @@ export function openTerminalSocket({
   let current = null;
   let retryTimer = null;
   let stopped = false;
+  // quem não pede um modo abre como sempre, sem o campo
+  const modeField = mode === undefined ? {} : { mode };
+  // o quadro `control` só vale depois do `ready` da mesma conexão
+  let readyHeard = false;
   onState(state);
 
   function moveTo(event) {
@@ -120,9 +126,14 @@ export function openTerminalSocket({
       return;
     }
     if (message.type === "ready") {
+      readyHeard = true;
       delay = FIRST_RETRY_MILLISECONDS;
       onReady(message.columns, message.rows);
       moveTo("ready");
+    } else if (message.type === "control") {
+      if (readyHeard) {
+        onControl?.(message.enabled === true);
+      }
     } else if (message.type === "resize") {
       onResize(message.columns, message.rows);
     } else if (message.type === "ended") {
@@ -134,11 +145,12 @@ export function openTerminalSocket({
   function connect() {
     const socket = createSocket(url);
     current = socket;
+    readyHeard = false;
     const alive = () => current === socket && !stopped;
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
       if (alive()) {
-        socket.send(JSON.stringify({ type: "open", token, project, session }));
+        socket.send(JSON.stringify({ type: "open", token, project, session, ...modeField }));
       }
     };
     socket.onmessage = (event) => {

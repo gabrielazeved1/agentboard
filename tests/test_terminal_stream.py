@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import signal
@@ -5,12 +6,13 @@ import subprocess
 import time
 from pathlib import Path
 
+import anyio
 import pytest
 from conftest import TERMINAL_TOKEN
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from agentboard.terminal_api import add_terminal_routes
+from agentboard.terminal_api import add_terminal_routes, stop_tasks
 from agentboard.tmux import Tmux
 
 ORIGIN = "http://127.0.0.1:8765"
@@ -583,3 +585,29 @@ def test_nothing_after_the_exit_screen_is_forwarded_either(
     assert b"[exited]" not in frames.data
     assert b"mais um trecho" not in frames.data
     assert frames.closed_with == 1000
+
+
+# o anyio (o TestClient, por exemplo) pode cancelar a conexão enquanto ela espera as tarefas que
+# acabou de cancelar. a espera vai até o fim, e o cancelamento que sobe é o do anyio, que o escopo
+# reconhece
+def test_stopping_tasks_under_a_cancel_scope_waits_for_them_and_the_scope_catches_its_cancel():
+    finished = []
+
+    async def slow_to_stop():
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            await asyncio.shield(asyncio.sleep(0.2))
+            finished.append(True)
+            raise
+
+    async def stop_while_cancelled():
+        with anyio.CancelScope() as scope:
+            task = asyncio.create_task(slow_to_stop())
+            await asyncio.sleep(0)
+            asyncio.get_running_loop().call_later(0.05, scope.cancel)
+            await stop_tasks(task)
+        return scope.cancelled_caught, task.cancelled()
+
+    assert anyio.run(stop_while_cancelled) == (True, True)
+    assert finished == [True]

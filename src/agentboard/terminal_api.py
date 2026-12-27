@@ -102,6 +102,26 @@ async def read_keys(websocket, delivery):
             return True
 
 
+# cancela e espera todas acabarem, mesmo se quem espera for cancelado de novo (o anyio cancela a
+# cada espera). o cancelamento recebido sobe o mesmo: um novo, sem a mensagem do anyio, escaparia
+# do escopo dele e viraria erro da conexão. o resultado das tarefas é de quem as criou, e um erro
+# delas aqui é só o de quem já estava saindo
+async def stop_tasks(*tasks):
+    for task in tasks:
+        task.cancel()
+    received = None
+    while not all(task.done() for task in tasks):
+        try:
+            await asyncio.wait(tasks)
+        except asyncio.CancelledError as cancel:
+            received = cancel
+    for task in tasks:
+        if not task.cancelled():
+            task.exception()
+    if received is not None:
+        raise received
+
+
 # o cliente do tmux só sai da tela alternativa quando está saindo. nessa hora ele limpa a tela e
 # escreve "[exited]", o que apagaria o último conteúdo: dali em diante nada mais é repassado
 LEAVE_ALTERNATE_SCREEN = b"\x1b[?1049l"
@@ -244,8 +264,7 @@ async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False
         await close_quietly(websocket, CLOSE_TMUX_FAILED)
     finally:
         if delivery_task:
-            delivery_task.cancel()
-            await asyncio.gather(delivery_task, return_exceptions=True)
+            await stop_tasks(delivery_task)
 
 
 # quem acabar primeiro encerra os outros: o cliente do tmux (a sessão acabou), o navegador, ou a
@@ -266,9 +285,7 @@ async def keep_streaming(
     try:
         done, _ = await asyncio.wait(watched, return_when=asyncio.FIRST_COMPLETED)
     finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await stop_tasks(*tasks)
     if delivery_task in done:
         delivery_task.result()
     if change in done:

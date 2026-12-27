@@ -95,14 +95,15 @@ def parse_status_lines(text):
 # transporte dele só é recolhido com o laço já fechado. a espera é curta: o processo levou um kill
 async def wait_for_the_end(process):
     ending = asyncio.ensure_future(process.wait())
-    cancelled_again = False
+    received = None
     while not ending.done():
         try:
             await asyncio.shield(ending)
-        except asyncio.CancelledError:
-            cancelled_again = True
-    if cancelled_again:
-        raise asyncio.CancelledError
+        except asyncio.CancelledError as cancel:
+            received = cancel
+    # o mesmo cancelamento recebido: um novo, sem a mensagem do anyio, escaparia do escopo dele
+    if received is not None:
+        raise received
 
 
 class Tmux:

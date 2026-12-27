@@ -5,9 +5,10 @@ import os
 import time
 from pathlib import Path
 
+import anyio
 import pytest
 
-from agentboard.tmux import Tmux, parse_sessions, version_is_supported
+from agentboard.tmux import Tmux, parse_sessions, version_is_supported, wait_for_the_end
 
 SOURCE_FOLDER = Path(__file__).parent.parent / "src" / "agentboard"
 TAB = "\t"
@@ -285,3 +286,28 @@ def process_exists(pid):
     except ProcessLookupError:
         return False
     return True
+
+
+# o anyio só engole o cancelamento que traz a mensagem dele. um CancelledError novo, criado depois
+# de esperar o processo morto, escapava do escopo e virava erro da conexão
+def test_a_cancel_scope_that_interrupts_the_wait_for_a_killed_process_still_catches_its_cancel():
+    class SlowToDie:
+        returncode = None
+
+        async def wait(self):
+            await asyncio.sleep(0.2)
+            self.returncode = -9
+            return -9
+
+    async def stop_after_a_timeout():
+        process = SlowToDie()
+        with anyio.CancelScope() as scope:
+            asyncio.get_running_loop().call_later(0.05, scope.cancel)
+            try:
+                raise TimeoutError
+            except TimeoutError:
+                await wait_for_the_end(process)
+                raise
+        return scope.cancelled_caught, process.returncode
+
+    assert anyio.run(stop_after_a_timeout) == (True, -9)

@@ -29,20 +29,19 @@ def free_port():
         return probe.getsockname()[1]
 
 
-# o Uvicorn de verdade, com a biblioteca websockets: é este teste que garante a dependência nova
-@pytest.fixture
-def running_server(config, tracker, fake_tmux):
+def serve(config, tracker, fake_tmux, control=False):
     port = free_port()
     own_config = Config(projects=config.projects, port=port, silence_seconds=300)
     access = TerminalAccess(
         enabled=True,
         token=TOKEN,
         allowed_origins=frozenset({f"http://127.0.0.1:{port}", f"http://localhost:{port}"}),
+        control=control,
     )
     app = create_app(
         own_config, tracker, write=lambda text: None, access=access, tmux=Tmux(str(fake_tmux))
     )
-    server = uvicorn.Server(build_server_config(own_config, app))
+    server = uvicorn.Server(build_server_config(own_config, app, control=control))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + STARTUP_SECONDS
@@ -52,6 +51,18 @@ def running_server(config, tracker, fake_tmux):
     yield port
     server.should_exit = True
     thread.join(timeout=STARTUP_SECONDS)
+
+
+# o Uvicorn de verdade, com a biblioteca websockets: é este teste que garante a dependência nova
+@pytest.fixture
+def running_server(config, tracker, fake_tmux):
+    yield from serve(config, tracker, fake_tmux)
+
+
+# o mesmo, com o controle ligado: o limite de uma mensagem sobe para 128 KiB
+@pytest.fixture
+def running_control_server(config, tracker, fake_tmux):
+    yield from serve(config, tracker, fake_tmux, control=True)
 
 
 def url_of(port):
@@ -213,3 +224,117 @@ def test_the_state_of_the_folders_keeps_updating_with_five_terminals_open(
 
     assert states["api"] == "working"
     assert elapsed < 2
+
+
+# --- feature 006: o controle com o Uvicorn de verdade (o TestClient ignora o ws_max_size) ---
+
+OPEN_CONTROL = json.dumps(
+    {"type": "open", "token": TOKEN, "project": "api", "session": "api-dev", "mode": "control"}
+)
+
+
+def open_for_typing(port):
+    websocket = connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5).__enter__()
+    websocket.send(OPEN_CONTROL)
+    texts, received = [], b""
+    while len(texts) < 2 or b"tamanho " not in received:
+        frame = websocket.recv(timeout=5)
+        if isinstance(frame, bytes):
+            received += frame
+        else:
+            texts.append(json.loads(frame))
+    assert texts[1] == {"type": "control", "enabled": True}
+    return websocket
+
+
+# como o JSON.stringify do navegador: em UTF-8, sem escapar o que não é ASCII
+def input_of(text):
+    return json.dumps({"type": "input", "data": text}, ensure_ascii=False)
+
+
+def wait_until(condition, seconds=5):
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return condition()
+
+
+def test_an_input_of_20100_characters_reaches_the_session_whole(
+    running_control_server, fake_tmux_scenario
+):
+    text = "🙂" * 20_100
+
+    with open_for_typing(running_control_server) as websocket:
+        websocket.send(input_of(text))
+        assert wait_until(lambda: "".join(fake_tmux_scenario.typed()) == text)
+
+    assert len(fake_tmux_scenario.typed()) >= 2
+
+
+def test_a_message_over_128_kib_closes_with_1009_and_delivers_nothing(
+    running_control_server, fake_tmux_scenario
+):
+    with open_for_typing(running_control_server) as websocket:
+        websocket.send(input_of("a" * 140_000))
+        with pytest.raises(ConnectionClosed) as closed:
+            while True:
+                websocket.recv(timeout=5)
+
+    assert closed.value.rcvd.code == 1009
+    time.sleep(0.3)
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_without_the_control_a_message_over_2048_bytes_still_closes_with_1009(
+    running_server, fake_tmux_scenario
+):
+    port = running_server
+
+    with connect(url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5) as websocket:
+        websocket.send(OPEN_CONTROL)
+        websocket.recv(timeout=5)
+        websocket.send(input_of("a" * 3000))
+        with pytest.raises(ConnectionClosed) as closed:
+            while True:
+                websocket.recv(timeout=5)
+
+    assert closed.value.rcvd.code == 1009
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_a_failed_delivery_is_told_and_the_screen_keeps_streaming(
+    running_control_server, fake_tmux_scenario
+):
+    fake_tmux_scenario.update(send_failure={"stderr": "falhou", "code": 1})
+
+    with open_for_typing(running_control_server) as websocket:
+        websocket.send(input_of("perdido"))
+        texts, received = [], b""
+        while {"type": "input_failed"} not in texts:
+            frame = websocket.recv(timeout=5)
+            if isinstance(frame, str):
+                texts.append(json.loads(frame))
+        # a tela continua: uma mudança de tamanho reabre o cliente e a tela nova chega
+        fake_tmux_scenario.update_session("api-dev", columns=150)
+        while b"tamanho 150x" not in received:
+            frame = websocket.recv(timeout=6)
+            if isinstance(frame, bytes):
+                received += frame
+            else:
+                texts.append(json.loads(frame))
+
+    assert {"type": "resize", "columns": 150, "rows": 51} in texts
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_keys_waiting_when_the_connection_closes_are_not_delivered_later(
+    running_control_server, fake_tmux_scenario
+):
+    fake_tmux_scenario.update(send_delay=1)
+
+    with open_for_typing(running_control_server) as websocket:
+        for text in ["um", "dois", "tres"]:
+            websocket.send(input_of(text))
+    time.sleep(2)
+
+    assert fake_tmux_scenario.typed() == []

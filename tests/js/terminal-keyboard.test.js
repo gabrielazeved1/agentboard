@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  bindKeyboard,
   createKeyboardModel,
+  isTerminalReport,
   keyboardState,
   keyboardText,
 } from "../../src/cidadolandia/web/terminal-keyboard.js";
@@ -157,6 +159,18 @@ test("the model says the control is off, on or unknown", () => {
   assert.equal(model.state(), "waiting");
 });
 
+test("isControlOn says only whether the server turned the control on", () => {
+  const model = createKeyboardModel(() => {});
+  assert.equal(model.isControlOn(), false);
+  model.setConnection("live");
+  model.setControl("off");
+  assert.equal(model.isControlOn(), false);
+  model.setControl("on");
+  assert.equal(model.isControlOn(), true);
+  model.setConnection("stale");
+  assert.equal(model.isControlOn(), false);
+});
+
 test("onChange is called only when the computed state changes", () => {
   const seen = [];
   const model = createKeyboardModel((state) => seen.push(state));
@@ -207,4 +221,257 @@ test("a connection that is not live forgets what the server said about the contr
   model.setConnection("live");
   assert.equal(model.state(), "waiting");
   assert.equal(model.canSend(), false);
+});
+
+
+// um elemento de mentira que guarda os ouvintes, para o teste disparar eventos e contar o que sobrou
+class FakeTarget {
+  constructor() {
+    this.listeners = [];
+    this.added = 0;
+    this.removed = 0;
+  }
+
+  addEventListener(type, listener, options) {
+    this.added += 1;
+    this.listeners.push({ type, listener, options });
+  }
+
+  removeEventListener(type, listener) {
+    const index = this.listeners.findIndex((l) => l.type === type && l.listener === listener);
+    if (index >= 0) {
+      this.removed += 1;
+      this.listeners.splice(index, 1);
+    }
+  }
+
+  dispatch(type, event = {}) {
+    for (const { listener } of this.listeners.filter((l) => l.type === type)) {
+      listener({ type, preventDefault() {}, stopPropagation() {}, ...event });
+    }
+  }
+}
+
+// o xterm de mentira: só o que a página usa dele
+class FakeTerminal {
+  constructor() {
+    this.textarea = new FakeTarget();
+    this.dataListeners = [];
+    this.wheelHandler = null;
+    this.keyHandler = null;
+    this.focused = 0;
+    this.blurred = 0;
+    this.pasted = [];
+  }
+
+  onData(listener) {
+    this.dataListeners.push(listener);
+    return {
+      dispose: () => {
+        this.dataListeners = this.dataListeners.filter((l) => l !== listener);
+      },
+    };
+  }
+
+  emit(data) {
+    for (const listener of this.dataListeners) {
+      listener(data);
+    }
+  }
+
+  attachCustomWheelEventHandler(handler) {
+    this.wheelHandler = handler;
+  }
+
+  attachCustomKeyEventHandler(handler) {
+    this.keyHandler = handler;
+  }
+
+  focus() {
+    this.focused += 1;
+  }
+
+  blur() {
+    this.blurred += 1;
+  }
+
+  paste(text) {
+    this.pasted.push(text);
+  }
+}
+
+function keyboardSetup({ sendResult = true } = {}) {
+  const terminal = new FakeTerminal();
+  const container = new FakeTarget();
+  const win = new FakeTarget();
+  const doc = new FakeTarget();
+  doc.visibilityState = "visible";
+  const model = createKeyboardModel(() => {});
+  const sent = [];
+  const notices = [];
+  const dispose = bindKeyboard({
+    terminal,
+    container,
+    model,
+    send: (text) => {
+      sent.push(text);
+      return sendResult;
+    },
+    notify: (kind) => notices.push(kind),
+    focusStatus: () => {},
+    win,
+    doc,
+  });
+  return { terminal, container, win, doc, model, sent, notices, dispose };
+}
+
+function readyToType(context) {
+  context.model.setConnection("live");
+  context.model.setControl("on");
+  context.terminal.textarea.dispatch("focus");
+}
+
+test("in typing what the terminal gives is sent", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  context.terminal.emit("ls\r");
+
+  assert.equal(context.model.state(), "typing");
+  assert.deepEqual(context.sent, ["ls\r"]);
+});
+
+test("in any other state nothing is sent and nothing is kept for later", () => {
+  const context = keyboardSetup();
+  const steps = [
+    () => {},
+    () => context.model.setConnection("live"),
+    () => context.model.setControl("off"),
+    () => context.model.setControl("on"),
+    () => context.model.setConnection("stale"),
+    () => context.model.setConnection("ended"),
+    () => context.model.setConnection("left"),
+  ];
+  for (const step of steps) {
+    step();
+    context.terminal.emit("guardado?");
+  }
+  assert.deepEqual(context.sent, []);
+
+  context.model.setConnection("live");
+  context.model.setControl("on");
+  context.terminal.textarea.dispatch("focus");
+  context.terminal.emit("agora");
+
+  assert.deepEqual(context.sent, ["agora"]);
+});
+
+test("the unfocused state sends nothing", () => {
+  const context = keyboardSetup();
+  context.model.setConnection("live");
+  context.model.setControl("on");
+
+  context.terminal.emit("a");
+
+  assert.equal(context.model.state(), "unfocused");
+  assert.deepEqual(context.sent, []);
+});
+
+test("a send that did not go out is told once", () => {
+  const context = keyboardSetup({ sendResult: false });
+  readyToType(context);
+
+  context.terminal.emit("a");
+
+  assert.deepEqual(context.notices, ["input-failed"]);
+});
+
+const REPORTS = [
+  "\x1b[<0;10;5M",
+  "\x1b[<0;10;5m",
+  "\x1b[<64;1;1M",
+  "\x1b[32;10;5M",
+  "\x1b[M !!",
+  "\x1b[M#\x7f\x7f",
+  "\x1b[I",
+  "\x1b[O",
+  "\x1b[<35;1;1M\x1b[<35;2;1M",
+];
+const NOT_REPORTS = [
+  "a",
+  "\r",
+  "\x1b[A",
+  "\x1b[1;5C",
+  "\x1b[Z",
+  "\x03",
+  "\x1b",
+  "\x1bOP",
+  "\x1b[15~",
+  "ls \x1b[<0;10;5M",
+  "\x1b[<0;10;5Mls",
+  "\x1b[200~texto\x1b[201~",
+  "",
+];
+
+test("isTerminalReport knows a whole mouse or focus report", () => {
+  for (const report of REPORTS) {
+    assert.equal(isTerminalReport(report), true, JSON.stringify(report));
+  }
+});
+
+test("isTerminalReport refuses keys, text and a report mixed with something else", () => {
+  for (const data of NOT_REPORTS) {
+    assert.equal(isTerminalReport(data), false, JSON.stringify(data));
+  }
+});
+
+test("a whole report is never sent, even while typing", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  for (const report of REPORTS) {
+    context.terminal.emit(report);
+  }
+
+  assert.deepEqual(context.sent, []);
+});
+
+test("the wheel is given to a handler that refuses it", () => {
+  const context = keyboardSetup();
+
+  assert.equal(typeof context.terminal.wheelHandler, "function");
+  assert.equal(context.terminal.wheelHandler({}), false);
+});
+
+test("the focus of the terminal's textarea is what makes it typing", () => {
+  const context = keyboardSetup();
+  context.model.setConnection("live");
+  context.model.setControl("on");
+
+  context.terminal.textarea.dispatch("focus");
+  assert.equal(context.model.state(), "typing");
+  context.terminal.textarea.dispatch("blur");
+  assert.equal(context.model.state(), "unfocused");
+});
+
+test("binding the keyboard does not take the focus", () => {
+  const context = keyboardSetup();
+
+  assert.equal(context.terminal.focused, 0);
+  assert.equal(context.model.state(), "waiting");
+});
+
+test("dispose removes every listener it added and stops the data", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  context.dispose();
+  context.terminal.emit("depois");
+
+  assert.deepEqual(context.sent, []);
+  assert.equal(context.terminal.dataListeners.length, 0);
+  for (const target of [context.terminal.textarea, context.container, context.win, context.doc]) {
+    assert.equal(target.removed, target.added);
+    assert.equal(target.listeners.length, 0);
+  }
 });

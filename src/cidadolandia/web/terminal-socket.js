@@ -41,9 +41,8 @@ export function eventForClose(code) {
   return REFUSED_CODES.has(code) ? "refused" : "dropped";
 }
 
-// este é o único arquivo que abre um WebSocket e o único `send` da tela inteira é o da primeira
-// mensagem de cada tentativa. nada que o usuário digita ou cola chega aqui: o servidor também
-// fecharia a conexão
+// este é o único arquivo que abre um WebSocket. ele manda só duas coisas: a primeira mensagem de
+// cada tentativa e, numa conexão aberta com o controle, o `input` que o módulo do teclado lhe passa
 export function openTerminalSocket({
   url,
   createSocket = (address) => new WebSocket(address),
@@ -71,6 +70,8 @@ export function openTerminalSocket({
   const modeField = mode === undefined ? {} : { mode };
   // o quadro `control` só vale depois do `ready` da mesma conexão
   let readyHeard = false;
+  // verdadeiro só entre o `control` ligado desta conexão e o próximo fechamento: nada é guardado
+  let controlEnabled = false;
   onState(state);
 
   function moveTo(event) {
@@ -98,6 +99,7 @@ export function openTerminalSocket({
   }
 
   function handleClose(code) {
+    controlEnabled = false;
     const event = eventForClose(code);
     if (event === "ended") {
       finish();
@@ -132,6 +134,7 @@ export function openTerminalSocket({
       moveTo("ready");
     } else if (message.type === "control") {
       if (readyHeard) {
+        controlEnabled = mode === "control" && message.enabled === true;
         onControl?.(message.enabled === true);
       }
     } else if (message.type === "resize") {
@@ -146,6 +149,7 @@ export function openTerminalSocket({
     const socket = createSocket(url);
     current = socket;
     readyHeard = false;
+    controlEnabled = false;
     const alive = () => current === socket && !stopped;
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
@@ -170,9 +174,18 @@ export function openTerminalSocket({
   return {
     stop() {
       stopped = true;
+      controlEnabled = false;
       clearTimer(retryTimer);
       retryTimer = null;
       current.close();
+    },
+    // devolve se enviou. sem o controle ligado nesta conexão, ou fora do ar, não envia nem guarda
+    sendInput(text) {
+      if (!controlEnabled || stopped || state !== "live") {
+        return false;
+      }
+      current.send(JSON.stringify({ type: "input", data: text }));
+      return true;
     },
   };
 }

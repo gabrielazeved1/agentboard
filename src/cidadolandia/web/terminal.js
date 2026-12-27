@@ -6,7 +6,12 @@ import {
   stripToken,
   windowTitle,
 } from "./terminal-link.js";
-import { createKeyboardModel, keyboardText } from "./terminal-keyboard.js";
+import {
+  bindKeyboard,
+  createKeyboardModel,
+  KEYBOARD_NOTICES,
+  keyboardText,
+} from "./terminal-keyboard.js";
 import { openTerminalSocket, socketUrl } from "./terminal-socket.js";
 import { MESSAGES, parseTokenInput } from "./terminals.js";
 
@@ -38,6 +43,7 @@ let token = null;
 let current = { project: null, session: null, state: "connecting" };
 let socket = null;
 let terminal = null;
+let unbindKeyboard = null;
 
 // diz onde o teclado vai: o texto e a marca no body vêm sempre do estado calculado pelo modelo
 function showKeyboardState() {
@@ -69,20 +75,60 @@ function takeTokenFromAddress() {
   }
 }
 
+function stopKeyboard() {
+  unbindKeyboard?.();
+  unbindKeyboard = null;
+}
+
 function disposeTerminal() {
+  stopKeyboard();
   terminal?.dispose();
   terminal = null;
 }
 
-// o terminal é só para ver: sem entrada, sem rolagem própria e sem foco. nada é registrado para
-// teclas, colagem ou mouse, e o textarea que o xterm cria fica fora da ordem do teclado
+function showKeyboardNotice(kind) {
+  message.textContent = KEYBOARD_NOTICES[kind];
+  message.hidden = false;
+}
+
+// só a aba de tela cheia digita, e só depois de o servidor dizer que o controle está ligado. quem
+// ouve e envia é o módulo do teclado: esta página só lhe entrega o jeito de enviar
+function startKeyboard() {
+  stopKeyboard();
+  if (document.body.dataset.mode === "full" && keyboardModel.isControlOn() && terminal !== null) {
+    unbindKeyboard = bindKeyboard({
+      terminal,
+      container,
+      model: keyboardModel,
+      send: socket.sendInput,
+      notify: showKeyboardNotice,
+      focusStatus: () => keyboardLabel.focus(),
+      win: window,
+      doc: document,
+    });
+  }
+}
+
+// o xterm só emite dados com o controle ligado e na tela cheia. o textarea que ele cria só entra na
+// ordem do teclado nesse caso. sem rolagem própria
+function applyControl(enabled) {
+  keyboardModel.setControl(enabled ? "on" : "off");
+  const typingAllowed = enabled && document.body.dataset.mode === "full";
+  if (terminal !== null) {
+    terminal.options.disableStdin = !typingAllowed;
+    terminal.textarea.tabIndex = typingAllowed ? 0 : -1;
+  }
+  startKeyboard();
+}
+
+// um terminal novo nasce sem entrada: o quadro `control` desta conexão chega depois do `ready`
 function createTerminal(columns, rows) {
   disposeTerminal();
   terminal = new Terminal({
     cols: columns,
     rows,
     scrollback: 0,
-    disableStdin: true,
+    disableStdin: !keyboardModel.isControlOn(),
     cursorBlink: false,
     cursorStyle: "block",
     cursorInactiveStyle: "block",
@@ -121,7 +167,7 @@ function connect() {
     token,
     // a tela cheia pede o controle, e o quadro da pasta só vê
     mode: document.body.dataset.mode === "embed" ? "view" : "control",
-    onControl: (enabled) => keyboardModel.setControl(enabled ? "on" : "off"),
+    onControl: applyControl,
     onReady: createTerminal,
     onOutput: (bytes) => terminal?.write(bytes),
     onResize: (columns, rows) => {

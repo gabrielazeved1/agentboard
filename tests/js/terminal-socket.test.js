@@ -176,14 +176,15 @@ test("a message the page does not know is ignored without an error", () => {
   assert.deepEqual(events.data, []);
 });
 
-test("the module exports nothing that sends and the handle only stops", () => {
+test("the module exports nothing that sends and the handle only stops or sends input", () => {
   const { handle } = setup();
 
   for (const name of Object.keys(socketModule)) {
     assert.doesNotMatch(name, /send|write|input|type|key/i, name);
   }
-  assert.deepEqual(Object.keys(handle), ["stop"]);
+  assert.deepEqual(Object.keys(handle), ["stop", "sendInput"]);
   assert.equal(JSON.stringify(handle).includes(TOKEN), false);
+  assert.equal(handle.sendInput("x"), false);
 });
 
 test("stop closes the socket", () => {
@@ -548,4 +549,131 @@ test("a page that does not listen to the control frame does not break", () => {
   socket().receiveText({ type: "ready", columns: 80, rows: 24 });
 
   assert.doesNotThrow(() => socket().receiveText({ type: "control", enabled: true }));
+});
+
+
+// a conexão pronta para digitar: aberta, com `ready` e com o controle ligado pelo servidor
+function typingSetup(overrides = {}) {
+  const context = setup({ mode: "control", ...overrides });
+  context.socket().open();
+  context.socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+  context.socket().receiveText({ type: "control", enabled: true });
+  return context;
+}
+
+test("sendInput sends the input message and says it did", () => {
+  const { socket, handle } = typingSetup();
+
+  assert.equal(handle.sendInput("ls\r"), true);
+
+  assert.equal(socket().sent.length, 2);
+  assert.deepEqual(JSON.parse(socket().sent[1]), { type: "input", data: "ls\r" });
+});
+
+test("sendInput gives back only true or false, never the socket", () => {
+  const { handle } = typingSetup();
+
+  assert.equal(typeof handle.sendInput("a"), "boolean");
+});
+
+test("sendInput sends nothing before ready", () => {
+  const { socket, handle } = setup({ mode: "control" });
+  socket().open();
+  socket().receiveText({ type: "control", enabled: true });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing before the control frame", () => {
+  const { socket, handle } = setup({ mode: "control" });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing when the server says the control is off", () => {
+  const { socket, handle } = setup({ mode: "control" });
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+  socket().receiveText({ type: "control", enabled: false });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing after the server turns the control off", () => {
+  const { socket, handle } = typingSetup();
+  socket().receiveText({ type: "control", enabled: false });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing on a connection opened only to view, even with the control on", () => {
+  const { socket, handle } = typingSetup({ mode: "view" });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing on a connection opened without a mode", () => {
+  const { socket, handle } = setup();
+  socket().open();
+  socket().receiveText({ type: "ready", columns: 80, rows: 24 });
+  socket().receiveText({ type: "control", enabled: true });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing after stop", () => {
+  const { socket, handle } = typingSetup();
+  handle.stop();
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing after the session ended", () => {
+  const { socket, handle } = typingSetup();
+  socket().receiveText({ type: "ended" });
+
+  assert.equal(handle.sendInput("a"), false);
+  assert.equal(socket().sent.length, 1);
+});
+
+test("sendInput sends nothing after a drop until the new connection hears ready and control", () => {
+  const timers = fakeTimers();
+  const { sockets, handle } = typingSetup(timers);
+  sockets[0].drop(1006);
+
+  assert.equal(handle.sendInput("perdido na queda"), false);
+  timers.fire();
+  sockets[1].open();
+  assert.equal(handle.sendInput("perdido na volta"), false);
+  sockets[1].receiveText({ type: "ready", columns: 80, rows: 24 });
+  assert.equal(handle.sendInput("perdido antes do control"), false);
+  sockets[1].receiveText({ type: "control", enabled: true });
+  assert.equal(handle.sendInput("depois"), true);
+
+  assert.equal(sockets[0].sent.length, 1);
+  assert.deepEqual(
+    sockets[1].sent.map((message) => JSON.parse(message).type),
+    ["open", "input"],
+  );
+  assert.equal(JSON.parse(sockets[1].sent[1]).data, "depois");
+});
+
+test("each attempt still sends the open message only once", () => {
+  const timers = fakeTimers();
+  const { sockets } = typingSetup(timers);
+  sockets[0].drop(1006);
+  timers.fire();
+  sockets[1].open();
+
+  assert.equal(sockets[0].sent.filter((m) => JSON.parse(m).type === "open").length, 1);
+  assert.equal(sockets[1].sent.filter((m) => JSON.parse(m).type === "open").length, 1);
 });

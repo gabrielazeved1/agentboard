@@ -1,5 +1,5 @@
-// o estado do teclado na aba do terminal: só `typing` deixa uma tecla ir à sessão. nada aqui
-// guarda o que se digita, e nada aqui toca em window nem em document
+// o teclado da aba do terminal: o único arquivo que ouve teclas, colagem e roda. só o estado `typing`
+// deixa uma tecla ir à sessão, e nada aqui guarda o que se digita
 
 const TEXTS = {
   typing: (where) => `Digitando em ${where}. Para sair do terminal, aperte Shift+Esc.`,
@@ -12,6 +12,12 @@ const TEXTS = {
   left: (where) =>
     `${where}: a sessão saiu da pasta do projeto, nada que você digitar será enviado.`,
   waiting: (where) => `${where}: aguardando a conexão, nada será enviado.`,
+};
+
+// avisos soltos da aba: nenhum repete o que foi digitado
+export const KEYBOARD_NOTICES = {
+  "paste-too-large": "Texto grande demais para colar (mais de 20.000 caracteres). Nada foi enviado.",
+  "input-failed": "Não foi possível enviar o que você digitou à sessão. Nada foi reenviado.",
 };
 
 // a primeira regra que valer, de cima para baixo. quem não é conhecido espera: nunca digita
@@ -61,6 +67,7 @@ export function createKeyboardModel(onChange) {
   return {
     state,
     canSend: () => state() === "typing",
+    isControlOn: () => control === "on",
     // o que o servidor disse sobre o controle vale para uma conexão só: uma nova responde de novo
     setConnection(value) {
       connection = value;
@@ -77,5 +84,39 @@ export function createKeyboardModel(onChange) {
       focused = value;
       update();
     },
+  };
+}
+
+// relatórios que o próprio terminal gera para o mouse e para o foco da janela: sgr, urxvt, x10 e
+// foco. só um texto feito inteiro deles é descartado, nunca uma tecla
+const TERMINAL_REPORTS =
+  /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[\d+;\d+;\d+M|\x1b\[M[\x20-\uffff]{3}|\x1b\[[IO])+$/;
+
+export function isTerminalReport(data) {
+  return TERMINAL_REPORTS.test(data);
+}
+
+// liga o teclado ao terminal e devolve como desligar. não pede foco: digitar começa com um clique
+export function bindKeyboard({ terminal, model, send, notify }) {
+  const data = terminal.onData((text) => {
+    if (isTerminalReport(text) || !model.canSend()) {
+      return;
+    }
+    if (!send(text)) {
+      notify("input-failed");
+    }
+  });
+  // a roda viraria setas para a sessão: o xterm a ignora e a página rola como sempre
+  terminal.attachCustomWheelEventHandler(() => false);
+  const focused = () => model.setFocused(true);
+  const unfocused = () => model.setFocused(false);
+  terminal.textarea.addEventListener("focus", focused);
+  terminal.textarea.addEventListener("blur", unfocused);
+
+  return function dispose() {
+    data.dispose();
+    terminal.textarea.removeEventListener("focus", focused);
+    terminal.textarea.removeEventListener("blur", unfocused);
+    model.setFocused(false);
   };
 }

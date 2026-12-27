@@ -685,15 +685,33 @@ def own_scripts():
     return {path.name: path.read_text() for path in web_files(".js")}
 
 
-def test_the_socket_script_has_one_send_and_it_is_the_open_message():
+def function_body(text, start):
+    """o corpo da função que começa em `start`, contando as chaves."""
+    opening = text.index("{", start)
+    depth = 0
+    for position in range(opening, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[position], 0)
+        if depth == 0:
+            return text[opening : position + 1]
+    raise AssertionError("função sem fim")
+
+
+def test_the_socket_script_has_two_sends_the_open_message_and_the_input():
     socket = read_web_file("terminal-socket.js")
 
-    assert socket.count(".send(") == 1
-    send_position = socket.index(".send(")
-    assert (
-        socket.index("socket.onopen = () => {") < send_position < socket.index("socket.onmessage")
-    )
+    assert socket.count(".send(") == 2
+    first, second = [match.start() for match in re.finditer(r"\.send\(", socket)]
+    # o primeiro continua sendo a abertura, dentro do onopen
+    assert socket.index("socket.onopen = () => {") < first < socket.index("socket.onmessage")
     assert 'socket.send(JSON.stringify({ type: "open"' in socket
+    # o segundo só existe dentro de sendInput, depois de conferir o controle e a conexão ao vivo
+    send_input = function_body(socket, socket.index("sendInput(text)"))
+    assert socket.index("sendInput(text)") < second < socket.index("sendInput(text)") + 400
+    assert 'JSON.stringify({ type: "input", data: text })' in send_input
+    guard = send_input[: send_input.index(".send(")]
+    assert "controlEnabled" in guard
+    assert 'state !== "live"' in guard
+    assert "return false" in guard
     # nenhuma função exportada devolve o socket nem um jeito de enviar
     exported = re.findall(r"export (?:async )?function (\w+)", socket)
     assert sorted(exported) == [
@@ -703,7 +721,9 @@ def test_the_socket_script_has_one_send_and_it_is_the_open_message():
         "socketUrl",
     ]
     returned = socket[socket.rindex("  return {") :]
-    assert re.findall(r"^    (\w+)\(\)", returned, re.MULTILINE) == ["stop"]
+    assert re.findall(r"^    (\w+)\(", returned, re.MULTILINE) == ["stop", "sendInput"]
+    assert "return current" not in returned
+    assert "return socket" not in returned
     assert "current" not in returned.split("stop()")[0]
 
 
@@ -722,29 +742,47 @@ EVERYTHING_THE_USER_DOES = [
 ]
 
 
+# o único que ouve o teclado da aba: só o que o controle precisa, e nada do que ele não usa
+KEYBOARD_SCRIPT_MAY_USE = {"onData", "keydown", "paste", "wheel"}
+
+
 def test_no_script_listens_to_what_the_user_types_or_pastes():
     for name, text in own_scripts().items():
         for word in EVERYTHING_THE_USER_DOES:
             # a pasta é um <li>: só o teclado do main.js a ativa com Enter e Espaço, e nada mais
             if name == "main.js" and word == "keydown":
                 continue
+            if name == "terminal-keyboard.js" and word in KEYBOARD_SCRIPT_MAY_USE:
+                continue
             assert word not in text, f"{word} em {name}"
     main = read_web_file("main.js")
     assert main.count('"keydown"') == 1
     assert 'event.key === "Enter" || event.key === " "' in main
+    for call in [".paste(", "attachCustomWheelEventHandler", "attachCustomKeyEventHandler"]:
+        users = [name for name, text in own_scripts().items() if call in text]
+        assert set(users) <= {"terminal-keyboard.js"}, call
 
 
 def test_the_terminal_script_makes_the_terminal_read_only():
     script = read_web_file("terminal.js")
 
+    # o xterm só emite dados quando o controle está ligado
     for setting in [
-        "disableStdin: true",
+        "disableStdin: !",
         "scrollback: 0",
         "cursorBlink: false",
         'cursorInactiveStyle: "block"',
         "tabIndex = -1",
     ]:
         assert setting in script, setting
+    assert "disableStdin: true" not in script.replace("disableStdin: !", "")
+    # quem ouve e envia é o módulo do teclado: este script só lhe entrega o jeito de enviar
+    assert "onData" not in script
+    assert "sendInput(" not in script
+    assert script.count("bindKeyboard({") == 1
+    call = script.index("bindKeyboard({")
+    enclosing = script[script.rindex("\nfunction ", 0, call) : call]
+    assert 'document.body.dataset.mode === "full"' in enclosing
 
 
 def test_the_read_only_notice_is_always_on_the_terminal():

@@ -455,3 +455,37 @@ def test_keyboard_py_never_uses_a_shell_or_a_tmux_verb_it_does_not_need():
         "run-shell",
     ]:
         assert forbidden not in keyboard, forbidden
+
+
+# o anyio (o TestClient do Starlette, por exemplo) cancela de novo a cada espera até a tarefa sair.
+# um envio interrompido assim precisa esperar o processo que matou, senão o transporte dele fica
+# solto e só é recolhido com o laço já fechado
+def test_a_send_cancelled_again_and_again_still_waits_for_the_process_it_killed(
+    fake_tmux, fake_tmux_scenario, monkeypatch
+):
+    fake_tmux_scenario.update(send_delay=3)
+    started = []
+    original = asyncio.create_subprocess_exec
+
+    async def keep_the_process(*arguments, **options):
+        process = await original(*arguments, **options)
+        started.append(process)
+        return process
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", keep_the_process)
+
+    async def cancel_until_it_leaves():
+        sending = asyncio.create_task(send_literal(Tmux(str(fake_tmux)), "api-dev", "oi"))
+        await wait_for(lambda: started)
+        await asyncio.sleep(0.2)
+        while not sending.done():
+            sending.cancel()
+            await asyncio.sleep(0)
+        # no instante em que o envio sai, o processo dele já terminou e foi esperado
+        return sending, started[0].returncode
+
+    sending, code_when_it_left = asyncio.run(cancel_until_it_leaves())
+
+    assert sending.cancelled()
+    assert code_when_it_left is not None
+    assert fake_tmux_scenario.typed() == []

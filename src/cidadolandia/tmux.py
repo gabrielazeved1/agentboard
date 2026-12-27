@@ -90,6 +90,21 @@ def parse_status_lines(text):
     return 1
 
 
+# espera um processo já morto terminar, mesmo se a tarefa for cancelada de novo enquanto isso (o
+# anyio cancela a cada espera até a tarefa sair). sem isso, o processo fica sem ser esperado e o
+# transporte dele só é recolhido com o laço já fechado. a espera é curta: o processo levou um kill
+async def wait_for_the_end(process):
+    ending = asyncio.ensure_future(process.wait())
+    cancelled_again = False
+    while not ending.done():
+        try:
+            await asyncio.shield(ending)
+        except asyncio.CancelledError:
+            cancelled_again = True
+    if cancelled_again:
+        raise asyncio.CancelledError
+
+
 class Tmux:
     def __init__(self, executable, clock=time.monotonic, timeout=COMMAND_TIMEOUT_SECONDS):
         self.executable = executable
@@ -164,12 +179,12 @@ class Tmux:
             output, error = await asyncio.wait_for(process.communicate(), self.timeout)
         except TimeoutError:
             process.kill()
-            await process.wait()
+            await wait_for_the_end(process)
             raise
         except asyncio.CancelledError:
             # a tarefa que chamou foi cancelada: o processo que este método abriu não fica solto
             with contextlib.suppress(ProcessLookupError):
                 process.kill()
-            await process.wait()
+            await wait_for_the_end(process)
             raise
         return process.returncode, output.decode(errors="replace"), error.decode(errors="replace")

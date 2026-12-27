@@ -203,3 +203,82 @@ def test_the_server_limits_a_websocket_message_to_2048_bytes(make_project_dir):
     app = create_app(config, Tracker(["api"], 300), write=lambda text: None)
 
     assert build_server_config(config, app).ws_max_size == 2048
+
+
+CONTROL_LINE = "Controle ligado: quem tiver o token pode digitar nas sessões."
+CONTROL_WITHOUT_VIEW = "O controle não tem efeito sem --view-terminals."
+
+
+def test_the_two_options_turn_the_control_on_and_the_notice_says_so(
+    tmp_path, monkeypatch, fake_tmux
+):
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(
+        tmp_path, "--view-terminals", "--control-terminals", tmux=Tmux(str(fake_tmux))
+    )
+
+    access = options["access"]
+    assert access.enabled is True
+    assert access.control is True
+    assert options["notice"].splitlines() == [
+        f"Terminais ao vivo ligados. Abra: http://127.0.0.1:9100/#token={access.token}",
+        CONTROL_LINE,
+    ]
+
+
+def test_the_control_line_comes_before_the_tmux_line(tmp_path, monkeypatch):
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(tmp_path, "--view-terminals", "--control-terminals", tmux=Tmux(None))
+
+    assert options["notice"].splitlines()[1:] == [CONTROL_LINE, "tmux não encontrado"]
+
+
+def test_the_view_option_alone_does_not_turn_the_control_on(tmp_path, monkeypatch, fake_tmux):
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(tmp_path, "--view-terminals", tmux=Tmux(str(fake_tmux)))
+
+    assert options["access"].control is False
+    assert CONTROL_LINE not in options["notice"]
+
+
+def test_the_control_option_alone_turns_nothing_on_and_says_so(tmp_path, monkeypatch, fake_tmux):
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(tmp_path, "--control-terminals", tmux=Tmux(str(fake_tmux)))
+
+    access = options["access"]
+    assert access.enabled is False
+    assert access.control is False
+    assert access.token is None
+    assert options["notice"] == CONTROL_WITHOUT_VIEW
+    assert FakeServer.instances[0].ran
+
+
+def test_the_screen_of_the_server_shows_the_control_notice(tmp_path, monkeypatch, fake_tmux):
+    recorded = RecordedStart(monkeypatch)
+
+    recorded.start(tmp_path, "--control-terminals", tmux=Tmux(str(fake_tmux)))
+
+    assert CONTROL_WITHOUT_VIEW in recorded.first_screen()
+
+
+def test_no_option_means_no_notice_and_no_control(tmp_path, monkeypatch, fake_tmux):
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(tmp_path, tmux=Tmux(str(fake_tmux)))
+
+    assert options["notice"] is None
+    assert options["access"].control is False
+
+
+def test_the_server_limit_of_a_message_grows_to_128_kib_only_with_the_control(make_project_dir):
+    projects = (Project("api", make_project_dir("api").resolve()),)
+    config = Config(projects=projects, port=9200, silence_seconds=300)
+    app = create_app(config, Tracker(["api"], 300), write=lambda text: None)
+
+    assert build_server_config(config, app).ws_max_size == 2048
+    assert build_server_config(config, app, control=False).ws_max_size == 2048
+    assert build_server_config(config, app, control=True).ws_max_size == 131072

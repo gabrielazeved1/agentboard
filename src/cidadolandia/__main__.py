@@ -14,20 +14,24 @@ from cidadolandia.tracker import Tracker
 LOOPBACK_HOST = "127.0.0.1"
 # a primeira mensagem do navegador cabe em 1 KiB: o dobro disso é recusado antes de chegar ao código
 WEBSOCKET_MAX_BYTES = 2048
+# com o controle, 20.100 caracteres cabem numa mensagem mesmo no pior caso do json (6 bytes cada)
+CONTROL_WEBSOCKET_MAX_BYTES = 131072
+CONTROL_WITHOUT_VIEW_NOTICE = "O controle não tem efeito sem --view-terminals."
+CONTROL_NOTICE = "Controle ligado: quem tiver o token pode digitar nas sessões."
 TMUX_NOTICES = {
     "missing": "tmux não encontrado",
     "old": "tmux 3.2 ou mais novo é necessário",
 }
 
 
-def build_server_config(config, app):
+def build_server_config(config, app, control=False):
     return uvicorn.Config(
         app,
         host=LOOPBACK_HOST,
         port=config.port,
         log_level="warning",
         access_log=False,
-        ws_max_size=WEBSOCKET_MAX_BYTES,
+        ws_max_size=CONTROL_WEBSOCKET_MAX_BYTES if control else WEBSOCKET_MAX_BYTES,
     )
 
 
@@ -36,6 +40,8 @@ def build_notice(access, port, tmux_status):
     lines = [
         f"Terminais ao vivo ligados. Abra: http://{LOOPBACK_HOST}:{port}/#token={access.token}"
     ]
+    if access.control:
+        lines.append(CONTROL_NOTICE)
     if tmux_status in TMUX_NOTICES:
         lines.append(TMUX_NOTICES[tmux_status])
     return "\n".join(lines)
@@ -49,6 +55,11 @@ def main(argv=None, tmux=None):
         action="store_true",
         help="mostra, só para leitura, o terminal das sessões do tmux de cada projeto",
     )
+    parser.add_argument(
+        "--control-terminals",
+        action="store_true",
+        help="deixa digitar, pela aba do terminal, nas sessões que --view-terminals mostra",
+    )
     args = parser.parse_args(argv)
     try:
         config = load_config(args.config)
@@ -59,10 +70,12 @@ def main(argv=None, tmux=None):
     tmux = tmux or Tmux.find()
     access, notice = TerminalAccess.disabled(), None
     if args.view_terminals:
-        access = TerminalAccess.enabled_for(config.port)
+        access = TerminalAccess.enabled_for(config.port, control=args.control_terminals)
         notice = build_notice(access, config.port, asyncio.run(tmux.status()))
+    elif args.control_terminals:
+        notice = CONTROL_WITHOUT_VIEW_NOTICE
     app = create_app(config, tracker, access=access, tmux=tmux, notice=notice)
-    uvicorn.Server(build_server_config(config, app)).run()
+    uvicorn.Server(build_server_config(config, app, control=access.control)).run()
     return 0
 
 

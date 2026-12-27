@@ -29,21 +29,32 @@ def belongs_to(project, session, projects):
     return folder is not None and deepest_containing([folder], projects) == project
 
 
-# o que liga a visualização e prova quem pede. o token vive só na memória deste processo
+# o que liga a visualização e prova quem pede. o token vive só na memória deste processo. o controle
+# (digitar na sessão) é outra opção, mas só existe junto da visualização
 @dataclass(frozen=True)
 class TerminalAccess:
     enabled: bool = False
     token: str | None = field(default=None, repr=False)
     allowed_origins: frozenset = frozenset()
+    control: bool = field(default=False, repr=False)
+
+    def __post_init__(self):
+        if self.control and not self.enabled:
+            raise ValueError("o controle precisa da visualização")
 
     @classmethod
     def disabled(cls):
         return cls()
 
     @classmethod
-    def enabled_for(cls, port):
+    def enabled_for(cls, port, control=False):
         origins = frozenset({f"http://127.0.0.1:{port}", f"http://localhost:{port}"})
-        return cls(enabled=True, token=secrets.token_urlsafe(32), allowed_origins=origins)
+        return cls(
+            enabled=True,
+            token=secrets.token_urlsafe(32),
+            allowed_origins=origins,
+            control=control,
+        )
 
     def accepts_token(self, candidate):
         if not self.enabled or self.token is None or not isinstance(candidate, str):

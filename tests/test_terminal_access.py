@@ -320,3 +320,24 @@ def test_the_refused_handshake_does_not_repeat_the_request(terminal_client):
 
     assert "SEGREDO-NAO-REPETIR" not in repr(refused.value)
     assert "SEGREDO-NAO-REPETIR" not in getattr(refused.value, "reason", "")
+
+
+def test_the_control_is_off_by_default_and_when_disabled():
+    assert TerminalAccess().control is False
+    assert TerminalAccess.disabled().control is False
+
+
+def test_enabled_for_turns_the_control_on_only_when_asked():
+    assert TerminalAccess.enabled_for(8765).control is False
+    with_control = TerminalAccess.enabled_for(8765, control=True)
+    assert with_control.enabled is True
+    assert with_control.control is True
+
+
+def test_the_control_without_the_view_is_refused():
+    with pytest.raises(ValueError):
+        TerminalAccess(control=True)
+
+
+def test_the_control_is_not_in_the_repr():
+    assert "control" not in repr(TerminalAccess.enabled_for(8765, control=True))

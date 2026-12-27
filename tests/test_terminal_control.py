@@ -462,3 +462,46 @@ def test_when_the_session_leaves_the_project_the_next_keys_do_not_arrive_and_the
 
     assert {"type": "input_failed"} in frames.texts
     assert fake_tmux_scenario.typed() == ["a"]
+
+
+# --- história 5: colar qualquer texto sem surpresa ---
+
+
+@pytest.mark.parametrize("character", ["a", "🙂"])
+def test_a_paste_of_20100_characters_arrives_whole_in_pieces_of_at_most_8000_bytes(
+    control_client, fake_tmux_scenario, character
+):
+    text = character * 20_100
+
+    with connect(control_client) as websocket:
+        send_open(websocket, mode="control")
+        read_ready_and_the_screen(websocket)
+        send_input(websocket, text)
+        wait_until(lambda: typed_text(fake_tmux_scenario) == text, seconds=5)
+
+    pieces = fake_tmux_scenario.typed()
+    assert "".join(pieces) == text
+    assert len(pieces) >= 2
+    assert all(len(piece.encode()) <= 8000 for piece in pieces)
+
+
+PASTED = [
+    "a\rb\rc\r",
+    "echo '$(whoami)' \"a;b\" | cat; Enter C-c kill-session\r",
+    "-n `id` && x || y > z < w \\ \\\\ $HOME",
+]
+
+
+@pytest.mark.parametrize("text", PASTED)
+def test_pasted_text_arrives_equal_and_asks_tmux_for_nothing_else(
+    control_client, fake_tmux_scenario, text
+):
+    with connect(control_client) as websocket:
+        send_open(websocket, mode="control")
+        read_ready_and_the_screen(websocket)
+        send_input(websocket, text)
+        wait_until(lambda: typed_text(fake_tmux_scenario) == text)
+
+    assert typed_text(fake_tmux_scenario) == text
+    verbs = {a for call in fake_tmux_scenario.calls() for a in call["argv"][:2]}
+    assert verbs <= VERBS_THE_SERVER_MAY_USE | {"send-keys"}

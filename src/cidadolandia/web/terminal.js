@@ -96,9 +96,20 @@ function disposeTerminal() {
   terminal = null;
 }
 
+let keyboardNoticeShown = false;
+
 function showKeyboardNotice(kind) {
   message.textContent = KEYBOARD_NOTICES[kind];
   message.hidden = false;
+  keyboardNoticeShown = true;
+}
+
+// só o aviso do teclado some quando um envio dá certo: uma recusa do servidor continua na tela
+function hideKeyboardNotice() {
+  if (keyboardNoticeShown) {
+    message.hidden = true;
+    keyboardNoticeShown = false;
+  }
 }
 
 // só a aba de tela cheia digita, e só depois de o servidor dizer que o controle está ligado. quem
@@ -112,6 +123,7 @@ function startKeyboard() {
       model: keyboardModel,
       send: socket.sendInput,
       notify: showKeyboardNotice,
+      onSent: hideKeyboardNotice,
       focusStatus: () => keyboardLabel.focus(),
       win: window,
       doc: document,

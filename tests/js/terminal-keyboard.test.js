@@ -3,10 +3,12 @@ import { test } from "node:test";
 
 import {
   bindKeyboard,
+  cleanPaste,
   createKeyboardModel,
   isTerminalReport,
   keyboardState,
   keyboardText,
+  PASTE_MAX_CHARS,
   renderKeyboard,
 } from "../../src/cidadolandia/web/terminal-keyboard.js";
 
@@ -561,4 +563,133 @@ test("only what is typed in typing is sent, and nothing typed stays in the model
   for (const text of ["SEGREDO", "enviado"]) {
     assert.equal(kept.includes(text), false, text);
   }
+});
+
+
+test("cleanPaste removes the invisible control characters and keeps tab, line breaks and the rest", () => {
+  assert.equal(cleanPaste("ls\x1b[201~; echo X"), "ls[201~; echo X");
+  assert.equal(cleanPaste("a\tb\nc\r\nd"), "a\tb\nc\r\nd");
+  assert.equal(cleanPaste("\x00\x07\x08\x0b\x0c\x0e\x1f\x7f\x80\x9f"), "");
+  assert.equal(cleanPaste("ação ñ 🙂 $(x) `y`"), "ação ñ 🙂 $(x) `y`");
+});
+
+test("the paste limit is 20000 characters", () => {
+  assert.equal(PASTE_MAX_CHARS, 20000);
+});
+
+function pasteEvent(text) {
+  const event = {
+    prevented: 0,
+    stopped: 0,
+    clipboardData: { getData: (kind) => (kind === "text/plain" ? text : "") },
+    preventDefault() {
+      this.prevented += 1;
+    },
+    stopPropagation() {
+      this.stopped += 1;
+    },
+  };
+  return event;
+}
+
+function paste(context, text) {
+  const event = pasteEvent(text);
+  for (const { type, listener } of context.container.listeners) {
+    if (type === "paste") {
+      listener(event);
+    }
+  }
+  return event;
+}
+
+test("the paste is heard on the container, in the capture phase", () => {
+  const context = keyboardSetup();
+
+  const listener = context.container.listeners.find((l) => l.type === "paste");
+
+  assert.ok(listener);
+  assert.equal(listener.options?.capture, true);
+});
+
+test("a paste while typing is cleaned and given to the terminal once, and the page does not paste", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  const event = paste(context, "echo\x1b oi\n");
+
+  assert.deepEqual(context.terminal.pasted, ["echo oi\n"]);
+  assert.equal(event.prevented, 1);
+  assert.equal(event.stopped, 1);
+  assert.deepEqual(context.notices, []);
+});
+
+test("a paste of exactly 20000 characters goes, and one more is refused whole with a notice", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  paste(context, "a".repeat(20000));
+  const refused = paste(context, "a".repeat(20001));
+
+  assert.equal(context.terminal.pasted.length, 1);
+  assert.equal(context.terminal.pasted[0].length, 20000);
+  assert.deepEqual(context.notices, ["paste-too-large"]);
+  assert.equal(refused.prevented, 1);
+});
+
+test("the limit counts characters, so 20000 emoji still go", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+
+  paste(context, "🙂".repeat(20000));
+
+  assert.equal(context.terminal.pasted.length, 1);
+});
+
+test("a paste outside typing is cancelled and neither pasted nor told", () => {
+  const context = keyboardSetup();
+  context.model.setConnection("live");
+  context.model.setControl("on");
+
+  const event = paste(context, "nao cola");
+
+  assert.equal(event.prevented, 1);
+  assert.deepEqual(context.terminal.pasted, []);
+  assert.deepEqual(context.notices, []);
+});
+
+test("what the terminal gives for a protected paste is sent whole and is not a report", () => {
+  const context = keyboardSetup();
+  readyToType(context);
+  const given = "\x1b[200~linha 1\rlinha 2\r\x1b[201~";
+
+  context.terminal.emit(given);
+
+  assert.equal(isTerminalReport(given), false);
+  assert.deepEqual(context.sent, [given]);
+});
+
+
+test("a send that went out is told, so an old notice can go away", () => {
+  const terminal = new FakeTerminal();
+  const model = createKeyboardModel(() => {});
+  const told = [];
+  bindKeyboard({
+    terminal,
+    container: new FakeTarget(),
+    model,
+    send: (text) => text !== "falha",
+    notify: (kind) => told.push(kind),
+    onSent: () => told.push("sent"),
+    focusStatus: () => {},
+    win: new FakeTarget(),
+    doc: new FakeTarget(),
+  });
+  model.setConnection("live");
+  model.setControl("on");
+  terminal.textarea.dispatch("focus");
+
+  terminal.emit("falha");
+  terminal.emit("ok");
+
+  assert.deepEqual(told, ["input-failed", "sent"]);
 });

@@ -957,3 +957,10 @@ def test_the_keyboard_script_keeps_nothing():
         assert word not in script, word
     # nenhuma variável do módulo guarda o que se digita: no nível do arquivo só há constantes
     assert not re.findall(r"^(?:let|var)\b", script, re.MULTILINE)
+
+
+def test_the_keyboard_notices_are_the_exact_portuguese_texts():
+    script = read_web_file("terminal-keyboard.js")
+
+    assert "Texto grande demais para colar (mais de 20.000 caracteres). Nada foi enviado." in script
+    assert "Não foi possível enviar o que você digitou à sessão. Nada foi reenviado." in script

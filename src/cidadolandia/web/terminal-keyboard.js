@@ -14,6 +14,15 @@ const TEXTS = {
   waiting: (where) => `${where}: aguardando a conexão, nada será enviado.`,
 };
 
+export const PASTE_MAX_CHARS = 20000;
+// caracteres de controle que ninguém vê numa colagem e que o terminal executaria (o esc, por
+// exemplo, fecharia a colagem protegida). tabulação e quebras de linha ficam
+const INVISIBLE_CONTROLS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
+
+export function cleanPaste(text) {
+  return text.replace(INVISIBLE_CONTROLS, "");
+}
+
 // avisos soltos da aba: nenhum repete o que foi digitado
 export const KEYBOARD_NOTICES = {
   "paste-too-large": "Texto grande demais para colar (mais de 20.000 caracteres). Nada foi enviado.",
@@ -111,15 +120,33 @@ export function isTerminalReport(data) {
 }
 
 // liga o teclado ao terminal e devolve como desligar. não pede foco: digitar começa com um clique
-export function bindKeyboard({ terminal, model, send, notify }) {
+export function bindKeyboard({ terminal, container, model, send, notify, onSent = () => {} }) {
   const data = terminal.onData((text) => {
     if (isTerminalReport(text) || !model.canSend()) {
       return;
     }
-    if (!send(text)) {
+    if (send(text)) {
+      onSent();
+    } else {
       notify("input-failed");
     }
   });
+  // a colagem é tratada aqui, antes do xterm: acima do limite nada vai, e o que vai é limpo. o
+  // xterm põe as marcas de colagem protegida e entrega pelo mesmo caminho das teclas
+  const pasted = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!model.canSend()) {
+      return;
+    }
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (Array.from(text).length > PASTE_MAX_CHARS) {
+      notify("paste-too-large");
+      return;
+    }
+    terminal.paste(cleanPaste(text));
+  };
+  container.addEventListener("paste", pasted, { capture: true });
   // a roda viraria setas para a sessão: o xterm a ignora e a página rola como sempre
   terminal.attachCustomWheelEventHandler(() => false);
   const focused = () => model.setFocused(true);
@@ -129,6 +156,7 @@ export function bindKeyboard({ terminal, model, send, notify }) {
 
   return function dispose() {
     data.dispose();
+    container.removeEventListener("paste", pasted, { capture: true });
     terminal.textarea.removeEventListener("focus", focused);
     terminal.textarea.removeEventListener("blur", unfocused);
     model.setFocused(false);

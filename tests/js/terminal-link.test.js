@@ -6,6 +6,7 @@ import {
   buildLink,
   openFullscreen,
   parseLink,
+  reactToAccess,
   stripToken,
   windowName,
   windowTitle,
@@ -213,4 +214,28 @@ test("the same session always gets the same tab name and others get another one"
 
   assert.equal(first.calls[0][1], second.calls[0][1]);
   assert.notEqual(first.calls[0][1], other.calls[0][1]);
+});
+
+// a página do terminal e a mudança do acesso (aqui ou noutra aba): entrar reconecta sem recarregar,
+// sair para o terminal. o teclado da 006 espera enquanto não há acesso, e nada digitado antes sai
+test("reactToAccess connects when an access opens while the page asks for the token", () => {
+  assert.equal(reactToAccess({ access: "signed-in", connection: "needs-token" }), "connect");
+});
+
+test("reactToAccess leaves alone a terminal that already has its access", () => {
+  for (const connection of ["connecting", "live", "stale", "ended", "refused"]) {
+    assert.equal(reactToAccess({ access: "signed-in", connection }), null, connection);
+  }
+});
+
+test("reactToAccess asks for the token when the access ends on any terminal", () => {
+  for (const connection of ["connecting", "live", "stale", "ended", "refused"]) {
+    assert.equal(reactToAccess({ access: "signed-out", connection }), "ask", connection);
+  }
+});
+
+test("reactToAccess does nothing when the token is already asked or the access is unknown", () => {
+  assert.equal(reactToAccess({ access: "signed-out", connection: "needs-token" }), null);
+  assert.equal(reactToAccess({ access: "unknown", connection: "live" }), null);
+  assert.equal(reactToAccess({ access: "unknown", connection: "needs-token" }), null);
 });

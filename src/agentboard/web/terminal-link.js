@@ -77,6 +77,18 @@ export function applyHashChange({ current, hash }) {
   return { switchTo };
 }
 
+// o que a página do terminal faz quando o acesso muda, aqui ou noutra aba: "connect" quando um
+// acesso abre enquanto ela pede o token, "ask" quando ele acaba, ou null
+export function reactToAccess({ access, connection }) {
+  if (access === "signed-in") {
+    return connection === "needs-token" ? "connect" : null;
+  }
+  if (access === "signed-out") {
+    return connection === "needs-token" ? null : "ask";
+  }
+  return null;
+}
+
 // o mesmo nome faz o navegador trazer à frente a aba da sessão em vez de abrir outra. a aba não é
 // isolada da página que a abriu, porque o nome só acha abas do mesmo grupo
 export function openFullscreen({ open = (url, name) => window.open(url, name), project, session }) {

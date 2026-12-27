@@ -1,6 +1,12 @@
 import { Terminal } from "./xterm.mjs";
 import { createAccess, reasonText, showAccessBar } from "./access.js";
-import { applyHashChange, openFullscreen, parseLink, windowTitle } from "./terminal-link.js";
+import {
+  applyHashChange,
+  openFullscreen,
+  parseLink,
+  reactToAccess,
+  windowTitle,
+} from "./terminal-link.js";
 import {
   bindKeyboard,
   createKeyboardModel,
@@ -272,11 +278,10 @@ access.onChange(({ state, reason }) => {
   if (current.project === null) {
     return;
   }
-  if (state === "signed-in") {
-    if (current.state === "needs-token") {
-      connect();
-    }
-  } else if (current.state !== "needs-token") {
+  const reaction = reactToAccess({ access: state, connection: current.state });
+  if (reaction === "connect") {
+    connect();
+  } else if (reaction === "ask") {
     askToEnter(reason);
   }
 });

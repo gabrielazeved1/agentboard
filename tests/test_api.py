@@ -131,6 +131,34 @@ def test_app_draws_the_table_while_it_runs(config, tracker):
     assert "parado" in written[0]
 
 
+def test_the_screen_is_the_same_as_always_without_a_notice(config, tracker):
+    plain = []
+    app = create_app(config, tracker, write=plain.append)
+
+    with TestClient(app, base_url="http://127.0.0.1"):
+        deadline = time.monotonic() + 3
+        while not plain and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    assert plain[0].endswith("\n")
+    assert "Terminais ao vivo" not in plain[0]
+    assert not plain[0].endswith("\n\n")
+
+
+def test_the_notice_is_drawn_after_the_projects(config, tracker):
+    written = []
+    notice = "Terminais ao vivo ligados. Abra: http://127.0.0.1:8765/#token=abc"
+    app = create_app(config, tracker, write=written.append, notice=notice)
+
+    with TestClient(app, base_url="http://127.0.0.1"):
+        deadline = time.monotonic() + 3
+        while not written and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    assert written[0].endswith(f"\n\n{notice}\n")
+    assert written[0].index("site") < written[0].index(notice)
+
+
 def test_events_from_a_worktree_count_in_the_same_project(client, tracker, api_dir, tmp_path):
     (api_dir / ".git" / "worktrees" / "wt").mkdir(parents=True)
     worktree = tmp_path / "fora" / "wt"

@@ -72,6 +72,29 @@
         </span>
       </li>
     </template>
+    <section id="terminal-panel" aria-labelledby="terminal-title" hidden>
+      <div class="panel-bar">
+        <h2 id="terminal-title">Terminais de <span id="terminal-project"></span></h2>
+        <button id="terminal-close" type="button">Fechar terminal</button>
+      </div>
+      <p id="terminal-message" role="status" hidden></p>
+      <form id="token-form" hidden>
+        <label for="token-input">Token do servidor</label>
+        <input id="token-input" type="password" autocomplete="off" spellcheck="false" required>
+        <button type="submit">Mostrar terminal</button>
+        <p class="token-help">Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token.</p>
+        <p id="token-error" role="alert" hidden>O token não confere. Copie de novo do terminal onde o servidor foi iniciado.</p>
+      </form>
+      <div id="terminal-session" hidden>
+        <ul id="session-buttons" aria-label="Sessões do tmux"></ul>
+        <p class="readonly-tag">Somente leitura: o que você digita não chega à sessão.</p>
+        <button id="terminal-fullscreen" type="button">Abrir em tela cheia</button>
+        <iframe id="terminal-frame" title="Terminal da sessão escolhida" src="about:blank"></iframe>
+      </div>
+    </section>
+    <template id="session-template">
+      <li><button type="button" aria-pressed="false"></button></li>
+    </template>
     <script type="module" src="main.js"></script>
   </body>
 </html>

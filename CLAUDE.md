@@ -9,11 +9,15 @@ Python 3.12 no servidor, com FastAPI e Uvicorn. Estado em memória, projetos num
 O estado aparece no terminal e numa página no navegador (HTML, CSS e JavaScript, sem build nem
 biblioteca), servida pelo próprio servidor. A página mostra uma pasta por projeto. Os painéis do tmux são
 lidos e controlados pelo servidor, que chama o tmux sem shell.
+Ver os terminais usa o tmux 3.2 ou mais novo, a biblioteca `websockets` (o Uvicorn precisa dela para
+WebSocket) e o xterm.js, copiado para `src/cidadolandia/web` sem CDN (licença em `THIRD_PARTY.md`).
 
 ## Comandos
 
 - Instalar: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`
 - Rodar: `.venv/bin/python -m cidadolandia --config cidadolandia.toml` (copie `cidadolandia.example.toml`)
+- Rodar com os terminais: acrescente `--view-terminals`. O servidor gera um token a cada início e mostra na tela
+  do terminal o link `http://127.0.0.1:<porta>/#token=…`
 - Testar: `.venv/bin/pytest`
 - Testar a tela: `node --test "tests/js/*.test.js"` (precisa do Node 22.7 ou mais novo)
 - Ver a tela: `http://127.0.0.1:8765/` com o servidor rodando (a porta é a da configuração)
@@ -22,10 +26,14 @@ lidos e controlados pelo servidor, que chama o tmux sem shell.
 ## Regras do projeto
 
 - Ver os painéis do tmux e controlá-los são opções separadas, e as duas vêm desligadas por padrão.
-- Todo pedido de terminal leva token, e o servidor confere Host e Origin.
+  Ver liga só com `--view-terminals`, e a visualização é somente leitura (`tmux attach -r`).
+- Todo pedido de terminal leva token (na primeira mensagem, no WebSocket), e o servidor confere Host e Origin.
+- `terminal.html` é a única página com política de segurança mais frouxa (só `style-src 'unsafe-inline'` e
+  `connect-src` para o WebSocket da própria porta). O resto fica com `default-src 'self'`.
 - O servidor só age em painéis que ele mesmo listou.
 - Nenhum comando passa por shell: o tmux é chamado com lista de argumentos.
-- Conteúdo de terminal nunca é gravado em disco nem em log.
+- Conteúdo de terminal e o token nunca são gravados em disco nem em log. O token vive na memória do servidor e,
+  na página, numa variável (nunca em armazenamento, cookie ou endereço).
 - O servidor aceita conexões apenas da própria máquina (127.0.0.1).
 - Não gravar código, comandos nem segredos vindos dos eventos.
 - Falha na tela nunca pode atrapalhar o Claude Code.

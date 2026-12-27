@@ -12,15 +12,26 @@ from starlette.staticfiles import StaticFiles
 from cidadolandia.display import run_display, write_to_terminal
 from cidadolandia.projects import find_project
 from cidadolandia.snapshot import build_snapshot
+from cidadolandia.terminal_api import add_terminal_routes
+from cidadolandia.terminals import TerminalAccess
+from cidadolandia.tmux import Tmux
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 WEB_DIR = Path(__file__).parent / "web"
 
-# a página só carrega o que vem do próprio servidor
-SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'self'",
-    "X-Content-Type-Options": "nosniff",
-}
+TERMINAL_PAGE = "/terminal.html"
+
+
+# a página só carrega o que vem do próprio servidor. a do terminal precisa de estilo inline, porque
+# o xterm cria <style> sozinho, e do websocket para o mesmo endereço: só ela afrouxa a regra
+def security_headers_for(path, port):
+    policy = "default-src 'self'"
+    if path == TERMINAL_PAGE:
+        policy += (
+            f"; style-src 'self' 'unsafe-inline'; connect-src 'self' "
+            f"ws://127.0.0.1:{port} ws://localhost:{port}"
+        )
+    return {"Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff"}
 
 
 class Event(BaseModel):
@@ -30,10 +41,13 @@ class Event(BaseModel):
     notification_type: str | None = None
 
 
-def create_app(config, tracker, write=write_to_terminal):
+def create_app(config, tracker, write=write_to_terminal, access=None, tmux=None, notice=None):
+    access = access or TerminalAccess.disabled()
+    tmux = tmux or Tmux.find()
+
     @contextlib.asynccontextmanager
     async def lifespan(app):
-        display = asyncio.create_task(run_display(tracker.project_states, write))
+        display = asyncio.create_task(run_display(tracker.project_states, write, notice=notice))
         try:
             yield
         finally:
@@ -48,7 +62,7 @@ def create_app(config, tracker, write=write_to_terminal):
     @app.middleware("http")
     async def add_security_headers(request, call_next):
         response = await call_next(request)
-        response.headers.update(SECURITY_HEADERS)
+        response.headers.update(security_headers_for(request.url.path, config.port))
         return response
 
     # a resposta padrão repete o corpo recebido, que pode ter código e segredos
@@ -60,7 +74,11 @@ def create_app(config, tracker, write=write_to_terminal):
     # ele continua sendo registrado pelo servidor, só a resposta ganha os cabeçalhos
     @app.exception_handler(Exception)
     async def answer_unexpected_error(request, error):
-        return PlainTextResponse("Internal Server Error", status_code=500, headers=SECURITY_HEADERS)
+        return PlainTextResponse(
+            "Internal Server Error",
+            status_code=500,
+            headers=security_headers_for(request.url.path, config.port),
+        )
 
     # resposta vazia: um corpo json seria lido pelo claude code como decisão do hook
     @app.post("/events", status_code=204)
@@ -85,6 +103,8 @@ def create_app(config, tracker, write=write_to_terminal):
     @app.get("/favicon.ico", status_code=204)
     async def answer_without_favicon():
         return Response(status_code=204)
+
+    add_terminal_routes(app, config, access, tmux)
 
     # por último: as rotas acima têm prioridade sobre os arquivos da página
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

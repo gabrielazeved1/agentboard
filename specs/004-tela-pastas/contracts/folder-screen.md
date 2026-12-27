@@ -116,7 +116,8 @@ Cada pasta montada pelo `main.js`, a partir do `<template>`, leva estes atributo
 ## O foco do teclado
 
 - Cada pasta tem `tabindex="0"`, e a ordem do Tab é a da lista. Ativar a pasta (Enter, espaço ou clique) não faz
-  nada nesta feature (FR-026).
+  nada com a visualização desligada (FR-026). Com ela ligada, abre o quadro dos terminais, como descreve
+  [contracts/terminal-screen.md](../../005-terminal-ao-vivo/contracts/terminal-screen.md).
 - `.folder:focus-visible` desenha um anel de 3 px em `#2563eb`, 4 px fora da pasta (`outline-offset`), que não se
   confunde com a borda do destaque, que fica colada na pasta.
 - O `main.js` só altera a pasta no lugar. Ele nunca a recria nem a move quando o estado muda, então o foco fica
@@ -174,7 +175,8 @@ Tudo o que a feature 002 já proibia, e mais:
 - Não tem animação (`@keyframes`, `animation`, `transition`), personagem, cenário nem som.
 - Não carrega nada de fora do servidor e não usa imagem `data:`. Não tem arquivo de imagem em `web/`.
 - Não guarda nada no navegador além do mapa de cores (sem `sessionStorage`, cookie nem `indexedDB`).
-- Não tem botão, campo, formulário, link nem atalho que envie algo a alguém, e não mostra terminal.
+- Não tem botão, campo, formulário, link nem atalho que envie algo a alguém, e não mostra terminal. A feature 005 acrescenta o quadro dos terminais, só de leitura e só com a visualização ligada: veja
+  [contracts/terminal-screen.md](../../005-terminal-ao-vivo/contracts/terminal-screen.md) para os elementos que ela permite.
 - Só faz `GET /state`, além de pedir os arquivos da página.
 - O JavaScript só escreve atributos, classes e texto, nunca estilo, `innerHTML` nem `createElementNS`.
   A exceção é o `setItem` do mapa de cores.

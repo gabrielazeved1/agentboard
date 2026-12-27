@@ -1,8 +1,14 @@
-import uvicorn
+import logging
+import time
 
+import uvicorn
+from fastapi.testclient import TestClient
+
+from cidadolandia import __main__ as entry_point
 from cidadolandia.__main__ import build_server_config, main
 from cidadolandia.api import create_app
 from cidadolandia.config import Config, Project
+from cidadolandia.tmux import Tmux
 from cidadolandia.tracker import Tracker
 
 
@@ -79,3 +85,121 @@ def test_server_config_is_fixed_to_loopback_and_does_not_log_requests(make_proje
     assert server_config.port == 9200
     assert server_config.access_log is False
     assert server_config.log_level == "warning"
+
+
+class RecordedStart:
+    def __init__(self, monkeypatch):
+        self.created = []
+        self.screens = []
+        monkeypatch.setattr(uvicorn, "Server", FakeServer)
+        real_create_app = create_app
+
+        def recording_create_app(config, tracker, **options):
+            self.created.append(options)
+            return real_create_app(config, tracker, write=self.screens.append, **options)
+
+        monkeypatch.setattr(entry_point, "create_app", recording_create_app)
+
+    def start(self, tmp_path, *options, tmux=None):
+        pasta = tmp_path / "pasta-do-main"
+        pasta.mkdir(exist_ok=True)
+        config_path = write_config(
+            tmp_path, f'[server]\nport = 9100\n[[project]]\nname = "api"\npath = "{pasta}"\n'
+        )
+        FakeServer.instances.clear()
+        self.created.clear()
+        assert main(["--config", str(config_path), *options], tmux=tmux) == 0
+        return self.created[-1]
+
+    def first_screen(self):
+        (server,) = FakeServer.instances
+        with TestClient(server.config.app, base_url="http://127.0.0.1"):
+            deadline = time.monotonic() + 3
+            while not self.screens and time.monotonic() < deadline:
+                time.sleep(0.01)
+        return self.screens[0]
+
+
+def test_the_view_option_turns_the_access_on_and_puts_the_link_in_the_notice(
+    tmp_path, monkeypatch, fake_tmux
+):
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(tmp_path, "--view-terminals", tmux=Tmux(str(fake_tmux)))
+
+    access = options["access"]
+    assert access.enabled is True
+    assert len(access.token) == 43
+    assert options["notice"] == (
+        f"Terminais ao vivo ligados. Abra: http://127.0.0.1:9100/#token={access.token}"
+    )
+    assert access.accepts_origin("http://127.0.0.1:9100")
+    assert not access.accepts_origin("http://127.0.0.1:8765")
+
+
+def test_without_the_option_the_access_is_off_and_there_is_no_notice(
+    tmp_path, monkeypatch, fake_tmux
+):
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(tmp_path, tmux=Tmux(str(fake_tmux)))
+
+    assert options["access"].enabled is False
+    assert options["access"].token is None
+    assert options["notice"] is None
+    assert "token" not in recorded.first_screen()
+
+
+def test_the_token_is_new_in_every_start(tmp_path, monkeypatch, fake_tmux):
+    recorded = RecordedStart(monkeypatch)
+    tmux = Tmux(str(fake_tmux))
+
+    first = recorded.start(tmp_path, "--view-terminals", tmux=tmux)
+    second = recorded.start(tmp_path, "--view-terminals", tmux=tmux)
+
+    assert first["access"].token != second["access"].token
+
+
+def test_the_screen_shows_the_link_but_nothing_else_shows_the_token(
+    tmp_path, monkeypatch, fake_tmux, caplog, capsys
+):
+    recorded = RecordedStart(monkeypatch)
+
+    with caplog.at_level(logging.DEBUG):
+        options = recorded.start(tmp_path, "--view-terminals", tmux=Tmux(str(fake_tmux)))
+        screen = recorded.first_screen()
+
+    token = options["access"].token
+    assert f"#token={token}" in screen
+    assert token not in caplog.text
+    printed = capsys.readouterr()
+    assert token not in printed.out
+    assert token not in printed.err
+
+
+def test_a_missing_tmux_adds_a_second_line_and_the_server_still_starts(tmp_path, monkeypatch):
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(tmp_path, "--view-terminals", tmux=Tmux(None))
+
+    first, second = options["notice"].splitlines()
+    assert first.startswith("Terminais ao vivo ligados. Abra: ")
+    assert second == "tmux não encontrado"
+    assert FakeServer.instances[0].ran
+
+
+def test_an_old_tmux_adds_a_second_line(tmp_path, monkeypatch, fake_tmux, fake_tmux_scenario):
+    fake_tmux_scenario.update(version="tmux 3.1")
+    recorded = RecordedStart(monkeypatch)
+
+    options = recorded.start(tmp_path, "--view-terminals", tmux=Tmux(str(fake_tmux)))
+
+    assert options["notice"].splitlines()[1] == "tmux 3.2 ou mais novo é necessário"
+
+
+def test_the_server_limits_a_websocket_message_to_2048_bytes(make_project_dir):
+    projects = (Project("api", make_project_dir("api").resolve()),)
+    config = Config(projects=projects, port=9200, silence_seconds=300)
+    app = create_app(config, Tracker(["api"], 300), write=lambda text: None)
+
+    assert build_server_config(config, app).ws_max_size == 2048

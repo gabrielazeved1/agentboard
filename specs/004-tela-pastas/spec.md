@@ -125,7 +125,7 @@ A tela atualiza sozinha e avisa quando perde a conexão, como a de hoje. Continu
 3. **Given** a conexão perdida, **When** o servidor volta, **Then** a tela se reconecta sozinha, o aviso some e tudo mostra o estado atual, inclusive o que mudou durante a queda.
 4. **Given** a tela aberta sem nunca ter conseguido conectar, **When** o servidor está desligado, **Then** aparece o aviso de conexão perdida, e não pastas inventadas.
 5. **Given** o computador sem internet, **When** abro a tela, **Then** ela aparece completa, sem pedidos a endereços fora do computador.
-6. **Given** a tela aberta, **When** a procuro por cenário, personagens, som ou controles que enviem texto ou comandos, **Then** não existe nenhum.
+6. **Given** a tela aberta, **When** a procuro por cenário, personagens, som ou controles que enviem texto ou comandos, **Then** não existe nenhum, e nenhum controle que não seja de navegação (a feature 005 acrescenta só o quadro dos terminais, e só de leitura).
 
 ---
 
@@ -177,10 +177,10 @@ A tela atualiza sozinha e avisa quando perde a conexão, como a de hoje. Continu
 - **FR-023**: A tela DEVE poder ser usada só pelo teclado: cada pasta DEVE ser alcançável, na mesma ordem em que aparece, com um indicador de foco claramente visível, e o foco DEVE permanecer na mesma pasta quando o estado de algum projeto muda.
 - **FR-024**: Para leitor de tela, cada pasta DEVE informar o nome do projeto, o estado e se o projeto está esperando por mim. O aviso de conexão perdida DEVE ser anunciado.
 - **FR-025**: O visual DEVE ser limpo e profissional, sem cenário, sem personagens, sem som e sem elementos de pixel art. A tela DEVE substituir por completo o visual da feature 003: nada da cidade ou dos prédios DEVE aparecer nem ser servido.
-- **FR-026**: Esta feature NÃO DEVE mostrar painéis de terminal nem oferecer controle que envie texto, teclas ou comandos a uma sessão ou agente. Isso fica para outra feature, sob as regras da constituição do projeto.
+- **FR-026**: Ver os terminais do tmux é permitido só pela feature 005 ([spec](../005-terminal-ao-vivo/spec.md)), ligada por uma opção e com token. Enviar texto, teclas ou comandos a uma sessão ou agente continua PROIBIDO. Sem a opção, a tela não mostra painel de terminal.
 - **FR-027**: O servidor DEVE servir a tela apenas para conexões da própria máquina.
 - **FR-028**: A tela NÃO DEVE buscar nada fora do computador e DEVE aparecer completa sem internet. Todo arquivo de imagem que ela usar DEVE ficar guardado no projeto, com origem, autor e licença registrados, e um teste automático DEVE falhar se houver imagem sem registro.
-- **FR-029**: A tela DEVE mostrar apenas nome e estado dos projetos. Ela NÃO DEVE mostrar nem guardar código, comandos, prompts, caminhos de pastas ou segredos. O que ela guarda no navegador se limita ao FR-032.
+- **FR-029**: A tela DEVE mostrar apenas nome e estado dos projetos. Ela NÃO DEVE mostrar nem guardar código, comandos, prompts, caminhos de pastas ou segredos. O que ela guarda no navegador se limita ao FR-032. A única ressalva é o conteúdo de terminal da feature 005, que aparece só dentro da área do terminal, nunca é guardado e vem só com a visualização ligada.
 - **FR-030**: Todos os textos da tela DEVEM estar em português.
 - **FR-031**: Uma falha da tela ou da conexão dela NUNCA DEVE atrapalhar nem atrasar o Claude Code nem o recebimento de eventos pelo servidor.
 - **FR-032**: A única coisa que a tela guarda no navegador DEVE ser o mapa de nome do projeto para a cor, sem mais nenhum dado, e o servidor NÃO DEVE guardar nem receber esse mapa. O mapa DEVE guardar só os projetos que estão na lista atual. Se o navegador não puder ler ou gravar, ou se os dados guardados forem inválidos, a tela DEVE seguir funcionando e calcular as cores só pelo nome, sem mostrar erro.
@@ -209,7 +209,7 @@ A tela atualiza sozinha e avisa quando perde a conexão, como a de hoje. Continu
 - **SC-009**: Todas as pastas podem ser alcançadas e identificadas só pelo teclado, sem usar o mouse, e o foco permanece na mesma pasta em 100% das atualizações de estado.
 - **SC-010**: Em 100% dos casos de teste, o texto do selo e o nome da pasta atendem ao contraste mínimo de leitura sobre qualquer cor de projeto.
 - **SC-011**: Com a internet desligada, a tela aparece completa e sem nenhum pedido a endereço fora do computador. Uma conexão vinda de outra máquina da rede é recusada em 100% dos casos de teste.
-- **SC-012**: Nenhum código, comando, prompt, caminho de pasta ou segredo aparece na tela nem em logs gerados por ela.
+- **SC-012**: Nenhum código, comando, prompt, caminho de pasta ou segredo aparece na tela nem em logs gerados por ela. A ressalva é o conteúdo de terminal da feature 005, que aparece só na área do terminal e nunca em log nem em disco. O resto da tela continua sem nada disso.
 - **SC-013**: Em 100% dos casos de teste com o armazenamento do navegador falhando, bloqueado ou com dados inválidos, a tela aparece completa, com cores distintas até 12 projetos, e sem erro à vista.
 
 ## Assumptions
@@ -223,7 +223,7 @@ A tela atualiza sozinha e avisa quando perde a conexão, como a de hoje. Continu
 - A lista de projetos continua vindo do arquivo de configuração lido na partida. Cadastrar ou remover projeto com o servidor rodando continua fora do escopo.
 - Uma pasta por projeto, todas do mesmo tamanho. O desenho exato da pasta, dos ícones e do destaque fica para o planejamento.
 - "Janela de tamanho comum" quer dizer uma janela de navegador de computador de pelo menos 1280 por 720.
-- Pastas não têm ação ao serem ativadas pelo teclado ou pelo mouse nesta feature. Abrir o terminal do projeto, ver painéis do tmux e enviar texto e teclas ficam para features futuras, sob o princípio II da constituição.
+- Com a visualização de terminais desligada, pastas não têm ação ao serem ativadas pelo teclado ou pelo mouse. Com ela ligada (feature 005), a pasta abre o quadro dos terminais do projeto. Enviar texto e teclas continua para uma feature futura, sob o princípio II da constituição.
 - Trocar o visual inclui retirar do projeto a arte da cidade em pixel art, o comando que a gera e a regra de licença só dela. Os arquivos exatos a retirar ficam para o planejamento.
 - O navegador usado é um navegador atual e comum, no mesmo computador onde o servidor roda. Um único usuário usa a tela, sem login.
 - Sessões e histórico de estados não aparecem. A tela mostra só o estado atual de cada projeto.

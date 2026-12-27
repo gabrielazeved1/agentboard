@@ -122,3 +122,40 @@ def test_render_shows_no_signal_with_its_own_color():
 
     assert len(set(colors.values())) == len(ProjectState)
     assert f"{colors[ProjectState.NO_SIGNAL]}sem sinal" in text
+
+
+NOTICE = "Terminais ao vivo ligados. Abra: http://127.0.0.1:8765/#token=abc"
+
+
+def test_render_without_a_notice_is_exactly_what_it_always_was():
+    text = render({"api": ProjectState.WORKING}, AGORA)
+
+    assert text == "Cidadolândia - 14:32:05\n\napi  \x1b[36mtrabalhando\x1b[0m\n"
+    assert render({"api": ProjectState.WORKING}, AGORA, None) == text
+    assert render({"api": ProjectState.WORKING}, AGORA, notice=None) == text
+
+
+def test_render_puts_the_notice_once_after_the_projects_with_a_blank_line_before():
+    states = {"api": ProjectState.WORKING, "site": ProjectState.STOPPED}
+
+    text = render(states, AGORA, notice=NOTICE)
+
+    assert text.count(NOTICE) == 1
+    assert text == render(states, AGORA) + "\n" + NOTICE + "\n"
+    assert text.index("site") < text.index(NOTICE)
+
+
+def test_run_display_repeats_the_notice_in_every_redraw():
+    written = []
+
+    asyncio.run(
+        run_for(
+            0.15,
+            run_display(
+                lambda: {"api": ProjectState.WORKING}, written.append, interval=0.01, notice=NOTICE
+            ),
+        )
+    )
+
+    assert len(written) > 2
+    assert all(NOTICE in text for text in written)

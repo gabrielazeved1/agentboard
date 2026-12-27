@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -6,9 +7,14 @@ from fastapi.testclient import TestClient
 
 from cidadolandia.api import create_app
 from cidadolandia.config import Config, Project
+from cidadolandia.terminals import TerminalAccess
+from cidadolandia.tmux import Tmux
 from cidadolandia.tracker import Tracker
 
 EVENTS_DIR = Path(__file__).parent / "fixtures" / "events"
+FAKE_TMUX = Path(__file__).parent / "fake_tmux.py"
+TERMINAL_TOKEN = "token-de-teste-" + "x" * 28
+LOCAL_ORIGINS = frozenset({"http://127.0.0.1:8765", "http://localhost:8765"})
 
 
 def load_event(name, **overrides):
@@ -66,3 +72,130 @@ def client(config, tracker):
 
 def post_event(client, fixture_name, **overrides):
     return client.post("/events", json=load_event(fixture_name, **overrides))
+
+
+class FakeTmuxScenario:
+    def __init__(self, path, log_path):
+        self.path = path
+        self.log_path = log_path
+
+    def update(self, **changes):
+        scenario = json.loads(self.path.read_text())
+        scenario.update(changes)
+        self.path.write_text(json.dumps(scenario))
+
+    def add_session(self, name, path, columns=200, rows=50, status="on"):
+        scenario = json.loads(self.path.read_text())
+        scenario["sessions"].append(
+            {"name": name, "path": str(path), "columns": columns, "rows": rows, "status": status}
+        )
+        self.update(sessions=scenario["sessions"])
+
+    def update_session(self, name, **changes):
+        sessions = json.loads(self.path.read_text())["sessions"]
+        for session in sessions:
+            if session["name"] == name:
+                session.update(changes)
+        self.update(sessions=sessions)
+
+    def remove_session(self, name):
+        sessions = json.loads(self.path.read_text())["sessions"]
+        self.update(sessions=[s for s in sessions if s["name"] != name])
+
+    def entries(self):
+        if not self.log_path.exists():
+            return []
+        return [json.loads(line) for line in self.log_path.read_text().splitlines()]
+
+    def calls(self):
+        return [entry for entry in self.entries() if "argv" in entry]
+
+    # um item por cliente que o servidor abriu: o que ele pediu, o tamanho que viu e o que recebeu
+    def attached(self):
+        entries = self.entries()
+        clients = []
+        for call in self.calls():
+            if "attach-session" not in call["argv"]:
+                continue
+            mine = [entry for entry in entries if entry.get("pid") == call["pid"]]
+            sizes = [(e["columns"], e["rows"]) for e in mine if e.get("event") == "size"]
+            clients.append(
+                {
+                    "pid": call["pid"],
+                    "argv": call["argv"],
+                    "has_tmux_env": call["has_tmux_env"],
+                    "size": sizes[0] if sizes else None,
+                    "stdin": b"".join(
+                        bytes.fromhex(e["hex"]) for e in mine if e.get("event") == "stdin"
+                    ),
+                    "terminated": any(e.get("event") == "terminated" for e in mine),
+                    "ended": any(e.get("event") == "ended" for e in mine),
+                }
+            )
+        return clients
+
+
+@pytest.fixture
+def fake_tmux_scenario(tmp_path, config, api_dir):
+    site_dir = config.projects[1].path
+    scenario = {
+        "version": "tmux 3.4",
+        "server": True,
+        "attach_output": [
+            "olá ação ✓\r\n",
+            "\x1b[38;2;255;100;0mlaranja\x1b[0m\r\n",
+            "\x1b[5;10H",
+            "tamanho {columns}x{rows}\r\n",
+        ],
+        # o que o tmux 3.8 escreve ao sair porque a sessão acabou (capturado de um cliente real)
+        "exit_output": ["\x1b[H\x1b[2J\x1b[?12l\x1b[?1049l\x1b[23;0;0t[exited]\r\n"],
+        "sessions": [
+            {"name": "api-dev", "path": str(api_dir), "columns": 200, "rows": 50, "status": "on"},
+            {
+                "name": "api-testes",
+                "path": str(api_dir / "src"),
+                "columns": 120,
+                "rows": 40,
+                "status": "on",
+            },
+            {"name": "site-dev", "path": str(site_dir), "columns": 100, "rows": 30, "status": "on"},
+        ],
+    }
+    path = tmp_path / "cenario.json"
+    path.write_text(json.dumps(scenario))
+    return FakeTmuxScenario(path, tmp_path / "tmux.log")
+
+
+# o servidor chama o tmux com ambiente limpo, então os caminhos do cenário ficam dentro do script
+@pytest.fixture
+def fake_tmux(tmp_path, fake_tmux_scenario):
+    executable = tmp_path / "bin" / "tmux"
+    executable.parent.mkdir()
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import os, runpy\n"
+        f"os.environ['FAKE_TMUX_SCENARIO'] = {str(fake_tmux_scenario.path)!r}\n"
+        f"os.environ['FAKE_TMUX_LOG'] = {str(fake_tmux_scenario.log_path)!r}\n"
+        f"runpy.run_path({str(FAKE_TMUX)!r}, run_name='__main__')\n"
+    )
+    executable.chmod(0o755)
+    return executable
+
+
+@pytest.fixture
+def terminal_access():
+    return TerminalAccess(enabled=True, token=TERMINAL_TOKEN, allowed_origins=LOCAL_ORIGINS)
+
+
+@pytest.fixture
+def make_terminal_client(config, tracker):
+    def make(access, tmux):
+        app = create_app(config, tracker, write=lambda text: None, access=access, tmux=tmux)
+        return TestClient(app, base_url="http://127.0.0.1")
+
+    return make
+
+
+@pytest.fixture
+def terminal_client(make_terminal_client, terminal_access, fake_tmux):
+    return make_terminal_client(terminal_access, Tmux(str(fake_tmux)))

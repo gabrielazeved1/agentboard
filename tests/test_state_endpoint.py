@@ -146,7 +146,11 @@ def test_state_without_projects_answers_an_empty_list():
     assert response.json() == {"projects": []}
 
 
-WEB_FILES = sorted(path.name for path in WEB_DIR.iterdir() if path.is_file())
+# a terminal.html tem a política própria e é conferida palavra por palavra em
+# test_the_terminal_page_has_its_own_policy: as demais seguem a política padrão
+WEB_FILES = sorted(
+    path.name for path in WEB_DIR.iterdir() if path.is_file() and path.name != "terminal.html"
+)
 
 
 @pytest.mark.parametrize("name", WEB_FILES)
@@ -171,3 +175,36 @@ def test_a_path_that_used_to_be_an_image_answers_404(client):
 
 def test_a_web_file_does_not_accept_post(client):
     assert client.post("/main.js").status_code == 405
+
+
+TERMINAL_PAGE_POLICY = (
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "connect-src 'self' ws://127.0.0.1:8765 ws://localhost:8765"
+)
+
+
+def test_the_terminal_page_has_its_own_policy(client):
+    response = client.get("/terminal.html")
+
+    assert response.headers["content-security-policy"] == TERMINAL_PAGE_POLICY
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "script-src" not in response.headers["content-security-policy"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/"),
+        ("GET", "/state"),
+        ("POST", "/events"),
+        ("GET", "/favicon.ico"),
+        ("GET", "/main.js"),
+        ("GET", "/terminals/status"),
+        ("GET", "/nao-existe"),
+    ],
+)
+def test_every_other_answer_keeps_the_exact_default_policy(client, method, path):
+    response = client.request(method, path)
+
+    assert response.headers["content-security-policy"] == "default-src 'self'"
+    assert response.headers["x-content-type-options"] == "nosniff"

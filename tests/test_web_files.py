@@ -20,7 +20,17 @@ PALETTE_SIZE = 12
 MIN_PALETTE_CONTRAST = 3
 MIN_COLOR_DISTANCE = 12
 
-SCRIPTS = ["state.js", "watcher.js", "main.js", "colors.js"]
+SCRIPTS = [
+    "state.js",
+    "watcher.js",
+    "main.js",
+    "colors.js",
+    "terminals.js",
+    "terminal-link.js",
+    "terminal.js",
+    "terminal-socket.js",
+    "xterm.mjs",
+]
 
 
 def read_web_file(name):
@@ -85,6 +95,10 @@ def test_root_serves_the_page(client):
     assert 'rel="icon"' not in html
     assert '<ul id="folders"' in html
     assert '<template id="folder-template"' in html
+    assert re.search(r'<section id="terminal-panel"[^>]*\bhidden\b', html)
+    assert 'id="terminal-frame"' in html
+    assert 'id="token-form"' in html
+    assert 'id="session-buttons"' in html
     assert re.search(r'<ul id="counts"[^>]*aria-label="Projetos por estado"[^>]*\bhidden\b', html)
     assert 'role="alert"' in html
     assert '<script type="module" src="main.js"></script>' in html
@@ -217,15 +231,52 @@ def test_the_main_script_has_the_texts_of_the_folders():
     assert "Nenhum projeto cadastrado." in main
 
 
-def test_the_page_has_no_controls_to_send_anything():
+NAVIGATION_CONTROL_IDS = {
+    "terminal-close",
+    "terminal-fullscreen",
+    "token-form",
+    "token-input",
+    "terminal-frame",
+}
+CONTROL_TAG = re.compile(r"<(button|input|form|iframe)\b[^>]*>")
+
+
+def without_templates(html):
+    return re.sub(r"<template\b.*?</template>", "", html, flags=re.DOTALL)
+
+
+def test_the_page_only_has_the_navigation_controls():
     html = read_web_file("index.html").lower()
 
-    for control in ["<button", "<input", "<form", "<textarea", "<select", "<a "]:
+    for control in ["<textarea", "<select", "<a "]:
         assert control not in html, control
+    for tag in CONTROL_TAG.finditer(without_templates(html)):
+        found = re.search(r'\bid="([^"]+)"', tag.group(0))
+        is_the_submit_button = tag.group(1) == "button" and 'type="submit"' in tag.group(0)
+        assert (found and found.group(1) in NAVIGATION_CONTROL_IDS) or is_the_submit_button, (
+            tag.group(0)
+        )
+
+
+def test_the_only_control_inside_a_template_is_the_session_button():
+    html = read_web_file("index.html").lower()
+
+    for template in re.findall(r"<template\b.*?</template>", html, flags=re.DOTALL):
+        for tag in CONTROL_TAG.finditer(template):
+            assert tag.group(1) == "button", tag.group(0)
+            assert 'type="button"' in tag.group(0), tag.group(0)
+            assert "onclick" not in tag.group(0)
+
+
+# o xterm.css copiado tem dois comentários com endereço de quem o escreveu. ele sai desta varredura
+# e ganha a dele em test_terminal_files.py, que confere que nada nele carrega nada
+COPIED_FILES = {"xterm.css", "xterm.mjs", "xterm.LICENSE"}
 
 
 def test_nothing_in_the_page_points_to_an_outside_address():
     for path in web_text_files():
+        if path.name in COPIED_FILES:
+            continue
         text = path.read_text()
 
         assert "http://" not in text, path.name
@@ -235,16 +286,24 @@ def test_nothing_in_the_page_points_to_an_outside_address():
     assert not re.search(r"url\(\s*[\"']?(https?:)?//", css)
 
 
-def test_the_scripts_only_make_one_get_to_state():
+def test_the_scripts_only_fetch_the_known_get_calls():
     scripts = {path.name: path.read_text() for path in web_files(".js")}
 
     calls = [
         (name, call) for name, text in scripts.items() for call in re.findall(r"fetch\(", text)
     ]
-    assert len(calls) == 1
-    main = scripts["main.js"]
-    assert 'fetch("/state", { cache: "no-store", signal })' in main
-    assert "method:" not in main
+    assert sorted(name for name, _ in calls) == ["main.js", "terminals.js", "terminals.js"]
+    assert 'fetch("/state", { cache: "no-store", signal })' in scripts["main.js"]
+    terminals = scripts["terminals.js"]
+    assert 'fetch("/terminals/status", { cache: "no-store", signal })' in terminals
+    assert re.search(
+        r"fetch\(\s*`/terminals/sessions\?project=\$\{encodeURIComponent\(project\)\}`,"
+        r"\s*\{[^}]*headers: \{ Authorization:",
+        terminals,
+    )
+    for name, text in scripts.items():
+        assert "method:" not in text, name
+        assert "body:" not in text, name
 
 
 def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things():
@@ -267,6 +326,9 @@ def test_the_scripts_use_no_other_way_to_talk_to_the_network_or_to_store_things(
     for path in web_files(".js"):
         text = path.read_text()
         for word in forbidden:
+            # a única exceção: o script do socket do terminal, que só abre e lê
+            if word == "WebSocket" and path.name == "terminal-socket.js":
+                continue
             assert word not in text, f"{word} em {path.name}"
 
 
@@ -595,3 +657,246 @@ def test_the_icons_are_silhouettes_of_one_color_that_fill_a_quarter_of_the_frame
     assert not re.search(r"#[0-9a-fA-F]{3,6}", sprite)
     for value in re.findall(r'\b(?:fill|stroke)="([^"]*)"', sprite):
         assert value in {"none", "currentColor"}, value
+
+
+PANEL_TEXTS = [
+    "Fechar terminal",
+    "Abrir em tela cheia",
+    "Token do servidor",
+    "Mostrar terminal",
+    "Somente leitura: o que você digita não chega à sessão.",
+    "O token não confere. Copie de novo do terminal onde o servidor foi iniciado.",
+    "A visualização de terminais está desligada. "
+    "Para ligar, reinicie o servidor com --view-terminals.",
+]
+
+
+def test_the_panel_texts_are_in_portuguese_and_show_no_folder_of_the_machine():
+    shown = read_web_file("index.html") + read_web_file("terminals.js")
+
+    for text in PANEL_TEXTS:
+        assert text in shown, text
+    for path in ("terminals.js", "index.html"):
+        assert "/Users/" not in read_web_file(path)
+        assert "/home/" not in read_web_file(path)
+
+
+def own_scripts():
+    return {path.name: path.read_text() for path in web_files(".js")}
+
+
+def test_the_socket_script_has_one_send_and_it_is_the_open_message():
+    socket = read_web_file("terminal-socket.js")
+
+    assert socket.count(".send(") == 1
+    send_position = socket.index(".send(")
+    assert (
+        socket.index("socket.onopen = () => {") < send_position < socket.index("socket.onmessage")
+    )
+    assert 'socket.send(JSON.stringify({ type: "open"' in socket
+    # nenhuma função exportada devolve o socket nem um jeito de enviar
+    exported = re.findall(r"export (?:async )?function (\w+)", socket)
+    assert sorted(exported) == [
+        "eventForClose",
+        "nextTerminalState",
+        "openTerminalSocket",
+        "socketUrl",
+    ]
+    returned = socket[socket.rindex("  return {") :]
+    assert re.findall(r"^    (\w+)\(\)", returned, re.MULTILINE) == ["stop"]
+    assert "current" not in returned.split("stop()")[0]
+
+
+EVERYTHING_THE_USER_DOES = [
+    "onData",
+    "onBinary",
+    "onKey",
+    "keydown",
+    "keypress",
+    "keyup",
+    "paste",
+    "wheel",
+    "contenteditable",
+    "beforeinput",
+    "execCommand",
+]
+
+
+def test_no_script_listens_to_what_the_user_types_or_pastes():
+    for name, text in own_scripts().items():
+        for word in EVERYTHING_THE_USER_DOES:
+            # a pasta é um <li>: só o teclado do main.js a ativa com Enter e Espaço, e nada mais
+            if name == "main.js" and word == "keydown":
+                continue
+            assert word not in text, f"{word} em {name}"
+    main = read_web_file("main.js")
+    assert main.count('"keydown"') == 1
+    assert 'event.key === "Enter" || event.key === " "' in main
+
+
+def test_the_terminal_script_makes_the_terminal_read_only():
+    script = read_web_file("terminal.js")
+
+    for setting in [
+        "disableStdin: true",
+        "scrollback: 0",
+        "cursorBlink: false",
+        'cursorInactiveStyle: "block"',
+        "tabIndex = -1",
+    ]:
+        assert setting in script, setting
+
+
+def test_the_read_only_notice_is_always_on_the_terminal():
+    page = read_web_file("index.html")
+    terminal = read_web_file("terminal.html")
+
+    bar_tag = re.search(r'<span class="readonly-tag"[^>]*>Somente leitura</span>', terminal)
+    panel_tag = re.search(
+        r'<p class="readonly-tag"[^>]*>Somente leitura: o que você digita não chega à sessão\.</p>',
+        page,
+    )
+    assert bar_tag and "hidden" not in bar_tag.group(0)
+    assert panel_tag and "hidden" not in panel_tag.group(0)
+
+
+def test_the_fullscreen_call_has_no_noopener():
+    scripts = own_scripts()
+
+    callers = [name for name, text in scripts.items() if "window.open(" in text]
+    assert callers == ["terminal-link.js"]
+    link = scripts["terminal-link.js"]
+    assert link.count("window.open(") == 1
+    assert re.search(r"window\.open\(\s*\w+\s*,\s*\w+\s*\)", link)
+    for name, text in scripts.items():
+        assert "noopener" not in text, name
+
+
+def test_the_token_is_stripped_from_the_address():
+    scripts = own_scripts()
+
+    assert "history.replaceState" in scripts["terminal.js"]
+    assert "history.replaceState" in scripts["main.js"]
+    assert "replaceUrl(" in scripts["terminals.js"]
+    for name, text in scripts.items():
+        for word in ["history.state", "history.pushState", "location.assign", "location.replace("]:
+            assert word not in text, f"{word} em {name}"
+        assert not re.search(r"location\.(hash|href|search)\s*=[^=]", text), name
+    for name in ("terminal.js", "terminals.js", "terminal-socket.js", "terminal-link.js"):
+        assert "localStorage" not in scripts[name], name
+
+
+def test_the_title_is_set_with_text_only():
+    script = read_web_file("terminal.js")
+
+    assert "document.title = windowTitle(" in script
+    assert "innerHTML" not in script
+
+
+def test_the_terminal_page_has_embed_and_fullscreen_rules():
+    css = read_web_file("terminal.css")
+
+    assert re.search(r'(?m)^body\[data-mode="embed"\]\s*\{', css)
+    full = re.search(r'(?m)^body\[data-mode="full"\]\s*\{([^}]*)\}', css)
+    assert full
+    assert re.search(r"height:\s*100d?vh", full.group(1))
+    assert "max-width" not in css
+
+
+def test_the_fullscreen_tab_lets_go_of_its_opener_on_load_and_on_every_fragment_change():
+    script = read_web_file("terminal.js")
+
+    assert script.count("window.opener = null") == 1
+    assert 'document.body.dataset.mode === "full"' in script
+    handler = script[script.index('window.addEventListener("hashchange"') :]
+    assert handler.split("});")[0].count("forgetOpener()") == 1
+    assert script.count("forgetOpener();") == 2
+
+
+NO_SESSION_TEXT = (
+    "Este projeto não tem sessão do tmux. Para abrir uma, abra um terminal na pasta do projeto "
+    "e rode: tmux new-session -s nome-da-sessão"
+)
+TMUX_OLD_TEXT = "A visualização precisa do tmux 3.2 ou mais novo."
+
+
+def test_the_no_session_texts_are_in_the_script_and_show_no_path():
+    script = read_web_file("terminals.js")
+
+    assert NO_SESSION_TEXT in script
+    assert TMUX_OLD_TEXT in script
+    for text in (NO_SESSION_TEXT, TMUX_OLD_TEXT):
+        assert not re.search(r"[~\\]|[A-Za-z]:\\|/", text)
+
+
+def test_the_terminal_message_is_a_status_region():
+    page = read_web_file("index.html")
+
+    tag = re.search(r'<p id="terminal-message"[^>]*>', page)
+    assert tag
+    assert 'role="status"' in tag.group(0)
+    assert re.search(r"\bhidden\b", tag.group(0))
+
+
+def css_rule(css, selector):
+    match = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert match, f"sem a regra {selector}"
+    return match.group(1)
+
+
+def test_the_panel_is_marked_when_the_connection_to_the_server_is_lost():
+    rule = css_rule(read_web_file("screen.css"), 'body[data-connection="lost"] #terminal-panel')
+
+    assert "dashed" in rule
+    for color in FOUR_STATE_COLORS:
+        assert color not in rule
+
+
+def test_the_terminal_marks_stale_and_ended_differently_from_each_other_and_from_live():
+    css = read_web_file("terminal.css")
+    stale = css_rule(css, 'body[data-state="stale"] #terminal-state')
+    ended = css_rule(css, 'body[data-state="ended"] #terminal-state')
+
+    assert "dashed" in stale
+    assert "double" in ended
+    assert stale != ended
+    # ao vivo não tem regra própria: é a aparência de base, sem tracejado nem tarja
+    assert 'body[data-state="live"]' not in css
+    assert "dashed" not in css_rule(css, "#terminal-state")
+    for color in FOUR_STATE_COLORS:
+        assert color not in stale + ended
+
+
+def test_the_terminal_page_has_the_state_and_the_connection_banner():
+    page = read_web_file("terminal.html")
+
+    assert re.search(r'<span id="terminal-state" role="status">', page)
+    assert re.search(r'<p id="connection-banner" role="alert" hidden>', page)
+
+
+def test_the_terminal_page_reacts_to_a_drop_a_refusal_and_a_refused_token():
+    script = read_web_file("terminal.js")
+
+    assert "onTokenRejected" in script
+    assert "onRefused" in script
+    assert "banner.hidden" in script
+    assert "terminal.reset()" in script and "terminal.resize(columns, rows)" in script
+
+
+def test_every_session_button_says_it_is_out_of_date_when_the_connection_is_lost():
+    css = read_web_file("screen.css")
+
+    rule = css_rule(
+        css,
+        'body[data-connection="lost"] #session-buttons button:not([data-state="ended"])::after',
+    )
+    assert 'content: ", desatualizada"' in rule
+
+
+def test_a_session_that_is_not_found_gets_its_own_message_in_portuguese():
+    script = read_web_file("terminal.js")
+    texts = read_web_file("terminals.js")
+
+    assert "4404: MESSAGES.sessionGone" in script
+    assert "4403: MESSAGES.disabled" in script
+    assert "Esta sessão do tmux não foi encontrada." in texts

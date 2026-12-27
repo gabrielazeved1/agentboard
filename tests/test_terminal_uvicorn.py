@@ -1,11 +1,14 @@
+import json
 import os
 import signal
 import socket
 import threading
 import time
+import urllib.request
 
 import pytest
 import uvicorn
+from conftest import load_event
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
@@ -153,3 +156,60 @@ def test_a_connection_dropped_without_a_clean_close_also_ends_the_client(
     finally:
         if not process_is_gone(client["pid"]):
             os.kill(client["pid"], signal.SIGKILL)
+
+
+def post_event(port, **overrides):
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/events",
+        data=json.dumps(load_event("user_prompt_submit", **overrides)).encode(),
+        headers={"content-type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return response.status
+
+
+def read_states(port):
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/state", timeout=5) as response:
+        return {item["name"]: item["state"] for item in json.load(response)["projects"]}
+
+
+def open_terminals(port, how_many):
+    sessions = [("api", "api-dev"), ("api", "api-testes"), ("site", "site-dev")]
+    opened = []
+    for number in range(how_many):
+        project, session = sessions[number % len(sessions)]
+        websocket = connect(
+            url_of(port), origin=f"http://127.0.0.1:{port}", open_timeout=5
+        ).__enter__()
+        websocket.send(
+            json.dumps({"type": "open", "token": TOKEN, "project": project, "session": session})
+        )
+        websocket.recv(timeout=5)
+        opened.append(websocket)
+    return opened
+
+
+@pytest.mark.parametrize("tmux_problem", ["lento", "falhando"])
+def test_the_state_of_the_folders_keeps_updating_with_five_terminals_open(
+    running_server, fake_tmux_scenario, api_dir, tmux_problem
+):
+    port = running_server
+    terminals = open_terminals(port, 5)
+    if tmux_problem == "lento":
+        fake_tmux_scenario.update(list_delay=1.0)
+    else:
+        fake_tmux_scenario.update(list_failure={"stderr": "falha qualquer", "code": 9})
+    try:
+        # a primeira conferência de cada terminal só roda depois do intervalo de 2 s: o evento
+        # chega com as cinco conferências já em andamento
+        time.sleep(2.4)
+        started = time.monotonic()
+        assert post_event(port, cwd=str(api_dir)) == 204
+        states = read_states(port)
+        elapsed = time.monotonic() - started
+    finally:
+        for websocket in terminals:
+            websocket.close()
+
+    assert states["api"] == "working"
+    assert elapsed < 2

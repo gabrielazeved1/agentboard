@@ -83,6 +83,7 @@ def show_status_option(scenario, arguments):
 
 ATTACH_ARGUMENTS = ["-u", "-T", "256,RGB", "attach-session", "-r", "-f", "ignore-size", "-t"]
 POLL_SECONDS = 0.05
+READ_COMMANDS = (["list-sessions"], ["show-options"], ["send-keys"])
 
 
 def session_exists(name):
@@ -91,6 +92,29 @@ def session_exists(name):
 
 # imita o cliente do tmux: pinta a saída do cenário no tamanho do terminal que recebeu e fica
 # anotando o que chega no stdin, para o teste provar que nada chega
+# só a forma que o servidor usa: ["-t", "=nome:", "-l", "--", texto]. qualquer outra sai com 2
+def send_keys(scenario, arguments):
+    well_formed = (
+        len(arguments) == 5
+        and arguments[0] == "-t"
+        and arguments[1].startswith("=")
+        and arguments[1].endswith(":")
+        and arguments[2:4] == ["-l", "--"]
+    )
+    if not well_formed:
+        return fail(UNEXPECTED, 2)
+    if not session_exists(arguments[1][1:-1]):
+        return fail("can't find session: " + arguments[1][1:-1], 1)
+    delay = scenario.get("send_delay", 0)
+    if delay:
+        time.sleep(delay)
+    failure = scenario.get("send_failure")
+    if failure:
+        return fail(failure["stderr"], failure["code"])
+    write_log({"event": "keys", "pid": os.getpid(), "hex": arguments[4].encode().hex()})
+    return 0
+
+
 def attach_session(scenario, argv):
     well_formed = (
         len(argv) == len(ATTACH_ARGUMENTS) + 1
@@ -164,9 +188,9 @@ def main(argv):
     if "attach-session" in argv:
         return attach_session(scenario, argv)
     # os comandos de leitura levam -u, como o servidor os chama
-    if argv[:1] == ["-u"] and argv[1:2] in (["list-sessions"], ["show-options"]):
+    if argv[:1] == ["-u"] and argv[1:2] in READ_COMMANDS:
         argv = argv[1:]
-    elif argv[:1] in (["list-sessions"], ["show-options"]):
+    elif argv[:1] in READ_COMMANDS:
         return fail(UNEXPECTED + " (faltou -u)", 2)
     if argv == ["-V"]:
         print(scenario.get("version", "tmux 3.4"))
@@ -175,6 +199,8 @@ def main(argv):
         return list_sessions(scenario, argv[1:])
     if argv[:1] == ["show-options"]:
         return show_status_option(scenario, argv[1:])
+    if argv[:1] == ["send-keys"]:
+        return send_keys(scenario, argv[1:])
     return fail(UNEXPECTED, 2)
 
 

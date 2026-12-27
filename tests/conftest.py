@@ -110,6 +110,14 @@ class FakeTmuxScenario:
     def calls(self):
         return [entry for entry in self.entries() if "argv" in entry]
 
+    # o que chegou às sessões, na ordem em que o tmux falso recebeu
+    def typed(self):
+        return [
+            bytes.fromhex(entry["hex"]).decode()
+            for entry in self.entries()
+            if entry.get("event") == "keys"
+        ]
+
     # um item por cliente que o servidor abriu: o que ele pediu, o tamanho que viu e o que recebeu
     def attached(self):
         entries = self.entries()
@@ -188,6 +196,13 @@ def terminal_access():
 
 
 @pytest.fixture
+def control_access():
+    return TerminalAccess(
+        enabled=True, token=TERMINAL_TOKEN, allowed_origins=LOCAL_ORIGINS, control=True
+    )
+
+
+@pytest.fixture
 def make_terminal_client(config, tracker):
     def make(access, tmux):
         app = create_app(config, tracker, write=lambda text: None, access=access, tmux=tmux)
@@ -199,3 +214,8 @@ def make_terminal_client(config, tracker):
 @pytest.fixture
 def terminal_client(make_terminal_client, terminal_access, fake_tmux):
     return make_terminal_client(terminal_access, Tmux(str(fake_tmux)))
+
+
+@pytest.fixture
+def control_client(make_terminal_client, control_access, fake_tmux):
+    return make_terminal_client(control_access, Tmux(str(fake_tmux)))

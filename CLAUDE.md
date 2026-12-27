@@ -17,7 +17,8 @@ WebSocket) e o xterm.js, copiado para `src/agentboard/web` sem CDN (licença em 
 - Instalar: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`
 - Rodar: `.venv/bin/python -m agentboard --config agentboard.toml` (copie `agentboard.example.toml`)
 - Rodar com os terminais: acrescente `--view-terminals`. O servidor gera um token a cada início e mostra na tela
-  do terminal o link `http://127.0.0.1:<porta>/#token=…`
+  do terminal o link `http://127.0.0.1:<porta>/#token=…`. Abra o link uma vez: o acesso vale 8 horas neste navegador
+  (botão Sair para encerrar antes)
 - Rodar com o controle (digitar na aba do terminal): acrescente `--control-terminals` a `--view-terminals`. Sozinha, ela não faz nada
 - Testar: `.venv/bin/pytest`
 - Testar a tela: `node --test "tests/js/*.test.js"` (precisa do Node 22.7 ou mais novo)
@@ -31,14 +32,15 @@ WebSocket) e o xterm.js, copiado para `src/agentboard/web` sem CDN (licença em 
   Controlar liga só com `--control-terminals` (e exige `--view-terminals`). Só a aba de tela cheia digita, com o terminal em foco:
   o texto vai ao tmux por `send-keys -l`, em `keyboard.py`, e a visualização continua somente leitura (`tmux attach -r`).
   O painel da pasta nunca envia nada.
-- Todo pedido de terminal leva token (na primeira mensagem, no WebSocket; o controle usa o mesmo token), e o servidor
-  confere Host e Origin.
+- Todo pedido de terminal leva o token ou um acesso aberto com ele (o token só em `POST /terminals/login`; depois, o
+  cookie do acesso, inclusive no aperto de mão do WebSocket e no controle), e o servidor confere Host e Origin.
 - `terminal.html` é a única página com política de segurança mais frouxa (só `style-src 'unsafe-inline'` e
   `connect-src` para o WebSocket da própria porta). O resto fica com `default-src 'self'`.
 - O servidor só age em painéis que ele mesmo listou.
 - Nenhum comando passa por shell: o tmux é chamado com lista de argumentos.
-- Conteúdo de terminal, o que se digita e o token nunca são gravados em disco nem em log. O token vive na memória do servidor e,
-  na página, numa variável (nunca em armazenamento, cookie ou endereço).
+- Conteúdo de terminal, o que se digita, o token e o acesso nunca são gravados em disco nem em log. O token vive na memória
+  do servidor e só serve para entrar: a página nunca o guarda. O acesso vive na memória do servidor (só a impressão dele) e,
+  no navegador, num cookie `HttpOnly`, `SameSite=Strict`, `Path=/terminals`, que vence em 8 horas.
 - O servidor aceita conexões apenas da própria máquina (127.0.0.1).
 - Não gravar código, comandos nem segredos vindos dos eventos.
 - Falha na tela nunca pode atrapalhar o Claude Code.

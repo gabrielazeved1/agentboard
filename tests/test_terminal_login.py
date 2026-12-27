@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 from conftest import (
@@ -10,7 +11,14 @@ from conftest import (
     sign_in,
 )
 from fastapi.testclient import TestClient
-from terminal_ws import LOCAL_HEADERS, Frames, connect, open_message, read_ready_and_the_screen
+from terminal_ws import (  # noqa: F401  (time_limit é uma fixture automática)
+    LOCAL_HEADERS,
+    Frames,
+    connect,
+    open_message,
+    read_ready_and_the_screen,
+    time_limit,
+)
 
 from agentboard.logins import Logins
 from agentboard.terminals import TerminalAccess
@@ -419,3 +427,142 @@ def test_a_form_from_the_own_page_is_refused_with_415(signed_out_client):
 
     assert response.status_code == 415
     assert "set-cookie" not in response.headers
+
+
+# --- sair (história 3) ---
+
+LOGOUT = "/terminals/logout"
+
+
+def log_out(client, headers=None):
+    return client.post(LOGOUT, headers={**POST_HEADERS, **(headers or {})})
+
+
+def send_input(websocket, data):
+    websocket.send_text(json.dumps({"type": "input", "data": data}))
+
+
+def wait_until(condition, seconds=3):
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return condition()
+
+
+def use_old_cookie(client, value):
+    client.cookies.set(ACCESS_COOKIE, value, domain="127.0.0.1", path="/terminals")
+
+
+def test_leaving_ends_the_access_and_erases_the_cookie(terminal_client, fake_tmux_scenario):
+    old = access_cookie(terminal_client)
+
+    response = log_out(terminal_client)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert response.headers["cache-control"] == "no-store"
+    _, parts = cookie_parts(response)
+    assert parts[0] in (f"{ACCESS_COOKIE}=", f'{ACCESS_COOKIE}=""')
+    assert "max-age=0" in parts
+    assert "path=/terminals" in parts
+    use_old_cookie(terminal_client, old)
+    assert terminal_client.get(ACCESS).status_code == 401
+    assert terminal_client.get(SESSIONS).status_code == 401
+    with connect(terminal_client) as websocket:
+        websocket.send_text(json.dumps(open_message()))
+        frames = Frames(websocket).until(lambda f: False)
+    assert frames.closed_with == 4401
+    assert fake_tmux_scenario.attached() == []
+
+
+def test_leaving_without_an_access_answers_the_same(signed_out_client):
+    response = log_out(signed_out_client)
+
+    assert response.status_code == 204
+    assert "max-age=0" in cookie_parts(response)[1]
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "https://exemplo.com"},
+        {"Origin": "http://127.0.0.1:3000"},
+        {"Origin": "null"},
+    ],
+)
+def test_leaving_from_another_origin_is_refused_and_the_access_goes_on(terminal_client, headers):
+    response = log_out(terminal_client, headers)
+
+    assert response.status_code == 403
+    assert "set-cookie" not in response.headers
+    assert terminal_client.get(ACCESS).status_code == 200
+
+
+def test_leaving_without_an_origin_is_refused(terminal_client):
+    response = terminal_client.post(LOGOUT)
+
+    assert response.status_code == 403
+    assert terminal_client.get(ACCESS).status_code == 200
+
+
+# o cliente de teste aberto com `with` usa um laço só para o websocket e os pedidos, como o Uvicorn
+@pytest.mark.parametrize("changes", [{}, {"mode": "view"}, {"mode": "control"}])
+def test_leaving_closes_the_open_terminals_with_4410_at_once(control_client, changes):
+    with control_client, connect(control_client) as websocket:
+        websocket.send_text(json.dumps(open_message(**changes)))
+        read_ready_and_the_screen(websocket)
+        assert log_out(control_client).status_code == 204
+        started = time.monotonic()
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert frames.closed_with == 4410
+    assert time.monotonic() - started < 1
+
+
+def test_a_key_sent_just_before_leaving_never_reaches_the_session(
+    control_client, fake_tmux_scenario
+):
+    fake_tmux_scenario.update(send_delay=1)
+
+    with control_client, connect(control_client) as websocket:
+        websocket.send_text(json.dumps(open_message(mode="control")))
+        read_ready_and_the_screen(websocket)
+        send_input(websocket, "antes-de-sair")
+        send_input(websocket, "na-fila")
+        log_out(control_client)
+        frames = Frames(websocket).until(lambda f: False)
+    time.sleep(1.5)
+
+    assert frames.closed_with == 4410
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_entering_again_closes_the_terminals_of_the_old_access_with_4410(terminal_client):
+    old = access_cookie(terminal_client)
+
+    with terminal_client, connect(terminal_client) as websocket:
+        websocket.send_text(json.dumps(open_message()))
+        read_ready_and_the_screen(websocket)
+        sign_in(terminal_client)
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert frames.closed_with == 4410
+    use_old_cookie(terminal_client, old)
+    assert terminal_client.get(ACCESS).status_code == 401
+
+
+def test_leaving_in_one_browser_keeps_the_other_and_its_terminal(
+    control_client, fake_tmux_scenario
+):
+    other = TestClient(control_client.app, base_url="http://127.0.0.1")
+    sign_in(other)
+
+    with control_client, other, connect(other) as websocket:
+        websocket.send_text(json.dumps(open_message(mode="control")))
+        read_ready_and_the_screen(websocket)
+        assert log_out(control_client).status_code == 204
+        send_input(websocket, "ainda-aqui")
+        delivered = wait_until(lambda: fake_tmux_scenario.typed() == ["ainda-aqui"])
+        assert other.get(ACCESS).status_code == 200
+
+    assert delivered

@@ -53,8 +53,9 @@ def log_in_with(client, token):
     return client.post("/terminals/login", json={"token": token}, headers=LOGIN_HEADERS)
 
 
-def go_through_the_whole_flow(client, fake_tmux_scenario, api_dir):
-    """percorre o fluxo inteiro e devolve tudo o que voltou por HTTP, como texto"""
+def go_through_the_whole_flow(client, logins, fake_tmux_scenario, api_dir):
+    """percorre o fluxo inteiro e devolve tudo o que voltou por HTTP, como texto, o valor do
+    cookie e o acesso, guardados antes de sair"""
     answers = []
     # outro navegador, no mesmo servidor, sem acesso
     stranger = TestClient(client.app, base_url="http://127.0.0.1")
@@ -68,6 +69,8 @@ def go_through_the_whole_flow(client, fake_tmux_scenario, api_dir):
     keep(log_in_with(client, "token-errado"))
     # o Set-Cookie da entrada é o único lugar onde o valor do acesso pode estar
     answers.append(sign_in(client).text)
+    cookie = access_cookie(client)
+    login = logins.find(cookie)
     keep(client.get("/terminals/access"))
     keep(client.get("/terminals/sessions?project=api"))
     keep(client.get("/terminals/sessions?project=site"))
@@ -113,7 +116,11 @@ def go_through_the_whole_flow(client, fake_tmux_scenario, api_dir):
         }
     )
     keep(client.get("/terminals/sessions?project=api"))
-    return answers
+    # sair, e sair de novo sem acesso: o cookie apagado é a única coisa que volta
+    keep(client.post("/terminals/logout", headers=LOGIN_HEADERS))
+    keep(client.post("/terminals/logout", headers=LOGIN_HEADERS))
+    keep(client.get("/terminals/access"))
+    return answers, cookie, login
 
 
 def test_terminal_content_and_the_token_never_reach_disk_logs_screen_or_answers(
@@ -140,9 +147,10 @@ def test_terminal_content_and_the_token_never_reach_disk_logs_screen_or_answers(
 
     with caplog.at_level(logging.DEBUG):
         with TestClient(app, base_url="http://127.0.0.1") as client:
-            answers = go_through_the_whole_flow(client, fake_tmux_scenario, api_dir)
-            cookie = access_cookie(client)
-            login = logins.find(cookie)
+            answers, cookie, login = go_through_the_whole_flow(
+                client, logins, fake_tmux_scenario, api_dir
+            )
+            assert logins.find(cookie) is None
 
     printed = capsys.readouterr()
     after = files_under(tmp_path, cwd / "src", cwd / "tests")
@@ -314,8 +322,9 @@ def test_what_is_typed_and_the_token_never_reach_disk_logs_screen_or_frames(
             # outro navegador erra até travar, com o texto digitado no lugar do token
             tries = [log_in_with(stranger, f"{TYPED}-{n}") for n in range(MAX_WRONG)]
             tries.append(log_in_with(stranger, TERMINAL_TOKEN))
+            left = client.post("/terminals/logout", headers=LOGIN_HEADERS)
             answers = [client.get("/terminals/status").text, client.get("/state").text]
-            answers += [f"{r.text}\n{r.headers}" for r in [wrong, *tries]]
+            answers += [f"{r.text}\n{r.headers}" for r in [wrong, *tries, left]]
 
     printed = capsys.readouterr()
     after = files_under(tmp_path, cwd / "src", cwd / "tests")
@@ -352,6 +361,7 @@ def test_what_is_typed_and_the_token_never_reach_disk_logs_screen_or_frames(
     assert {path.name for path in cwd.iterdir()} == before_in_cwd
     assert wrong.status_code == 401
     assert tries[-1].status_code == 429
+    assert left.status_code == 204
     assert {"type": "input_failed"} in frames_seen[1].texts
     assert all(
         set(text) == {"type"}

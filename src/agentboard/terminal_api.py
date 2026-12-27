@@ -2,7 +2,7 @@ import asyncio
 import json
 
 from fastapi import Request, WebSocket
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.websockets import WebSocketDisconnect
 
 from agentboard.keyboard import KeyDelivery, PendingFull, parse_input_message
@@ -219,6 +219,17 @@ def add_terminal_routes(
         )
         return response
 
+    # responde igual com ou sem acesso, para não dizer se havia um. as conexões do acesso fecham já
+    @app.post("/terminals/logout")
+    async def log_out(request: Request):
+        refusal = view_refusal(request, access)
+        if refusal is not None:
+            return refusal
+        end_connections(logins.close(request.cookies.get(ACCESS_COOKIE)), CLOSE_ACCESS_ENDED)
+        response = Response(status_code=204, headers=NO_STORE)
+        response.delete_cookie(ACCESS_COOKIE, path="/terminals", httponly=True, samesite="strict")
+        return response
+
     def signed_in(request):
         return logins.find(request.cookies.get(ACCESS_COOKIE))
 
@@ -272,11 +283,11 @@ def add_terminal_routes(
         ending = asyncio.get_running_loop().create_future()
         logins.attach(login, ending)
         try:
-            await serve_session(websocket, fields)
+            await serve_session(websocket, fields, ending)
         finally:
             logins.detach(login, ending)
 
-    async def serve_session(websocket, fields):
+    async def serve_session(websocket, fields, ending):
         # a lista é lida de novo agora: o servidor só age numa sessão que o tmux acabou de listar
         listing = await tmux.list_sessions()
         sessions = sessions_of_project(config.projects, fields["project"], listing.sessions)
@@ -292,7 +303,9 @@ def add_terminal_routes(
             delivery = KeyDelivery(
                 tmux, chosen.name, watch.still_listed, tell_input_failed_to(websocket)
             )
-        await serve_viewer(websocket, tmux, watch, size, fields["mode"], access.control, delivery)
+        await serve_viewer(
+            websocket, tmux, watch, size, fields["mode"], access.control, delivery, ending
+        )
 
 
 # relê a sessão aberta de tempos em tempos. uma consulta por vez: a próxima só começa depois de
@@ -337,8 +350,10 @@ class SessionWatch:
 
 
 # `mode` é None para quem abriu sem ele. só quem o mandou ouve o quadro `control`, uma vez, logo
-# depois do primeiro `ready`
-async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False, delivery=None):
+# depois do primeiro `ready`. `ending` é o fim do acesso: resolvido com o código de fechamento
+async def serve_viewer(
+    websocket, tmux, watch, size, mode=None, control_on=False, delivery=None, ending=None
+):
     message_kind = "ready"
     # a entrega vale pela conexão toda: não recomeça quando a janela muda de tamanho. ao fechar, o
     # que sobrou na fila não sai
@@ -356,7 +371,14 @@ async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False
                     )
                 message_kind = "resize"
                 size = await keep_streaming(
-                    websocket, viewer, watch, size, delivery, delivery_task, mode is not None
+                    websocket,
+                    viewer,
+                    watch,
+                    size,
+                    delivery,
+                    delivery_task,
+                    announce=mode is not None,
+                    ending=ending,
                 )
     except OSError:
         await close_quietly(websocket, CLOSE_TMUX_FAILED)
@@ -365,25 +387,29 @@ async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False
             await stop_tasks(delivery_task)
 
 
-# quem acabar primeiro encerra os outros: o cliente do tmux (a sessão acabou), o navegador, ou a
-# conferência (a sessão sumiu ou mudou de tamanho). devolve o tamanho novo se o cliente precisa
-# recomeçar, ou None quando a conexão acabou
+# quem acabar primeiro encerra os outros: o cliente do tmux (a sessão acabou), o navegador, a
+# conferência (a sessão sumiu ou mudou de tamanho) ou o fim do acesso (sair ou entrar de novo).
+# devolve o tamanho novo se o cliente precisa recomeçar, ou None quando a conexão acabou
 # a tarefa da entrega é de quem chamou e continua depois daqui: só é vigiada, e um erro dela sobe
 # só quem abriu com `mode` (`announce`) fica sabendo que a sessão saiu do projeto: os outros ouvem
 # `ended`, como na 005
 async def keep_streaming(
-    websocket, viewer, watch, size, delivery=None, delivery_task=None, announce=False
+    websocket, viewer, watch, size, delivery=None, delivery_task=None, announce=False, ending=None
 ):
     screen = asyncio.create_task(send_the_screen(websocket, viewer))
     browser = read_keys(websocket, delivery) if delivery else browser_spoke(websocket)
     leaving = asyncio.create_task(browser)
     change = asyncio.create_task(watch.wait_for_a_change(size))
     tasks = (screen, leaving, change)
-    watched = {*tasks, *([delivery_task] if delivery_task else [])}
+    watched = {*tasks, *(other for other in (delivery_task, ending) if other is not None)}
     try:
         done, _ = await asyncio.wait(watched, return_when=asyncio.FIRST_COMPLETED)
     finally:
         await stop_tasks(*tasks)
+    # o acesso acabou: fecha com o código dele, e quem chamou para a entrega sem soltar a fila
+    if ending in done:
+        await close_quietly(websocket, ending.result())
+        return None
     if delivery_task in done:
         delivery_task.result()
     if change in done:

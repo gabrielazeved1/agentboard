@@ -2,7 +2,14 @@ import json
 import re
 
 import pytest
-from conftest import ACCESS_COOKIE, LOCAL_ORIGINS, TERMINAL_TOKEN, FakeClock, access_cookie
+from conftest import (
+    ACCESS_COOKIE,
+    LOCAL_ORIGIN,
+    LOCAL_ORIGINS,
+    TERMINAL_TOKEN,
+    FakeClock,
+    access_cookie,
+)
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
@@ -118,6 +125,19 @@ def test_sessions_are_refused_when_off_and_the_tmux_is_never_called(
 )
 def test_sessions_without_a_valid_access_answer_401(signed_out_client, fake_tmux_scenario, headers):
     response = signed_out_client.get(f"{SESSIONS}?project=api", headers=headers)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "sem acesso"}
+    assert fake_tmux_scenario.calls() == []
+
+
+def test_sessions_with_an_access_ended_by_leaving_answer_401(terminal_client, fake_tmux_scenario):
+    old = access_cookie(terminal_client)
+    terminal_client.post("/terminals/logout", headers={"Origin": LOCAL_ORIGIN})
+
+    response = terminal_client.get(
+        f"{SESSIONS}?project=api", headers={"Cookie": f"{ACCESS_COOKIE}={old}"}
+    )
 
     assert response.status_code == 401
     assert response.json() == {"detail": "sem acesso"}

@@ -99,10 +99,21 @@ export function refusalReason({ socketReason, wasLive }) {
   return socketReason;
 }
 
-// o mesmo nome faz o navegador trazer à frente a aba da sessão em vez de abrir outra. a aba não é
-// isolada da página que a abriu, porque o nome só acha abas do mesmo grupo
-export function openFullscreen({ open = (url, name) => window.open(url, name), project, session }) {
-  const win = open(`terminal.html${buildLink({ project, session })}`, windowName(project, session));
+// `popup` faz o navegador abrir uma janela de verdade, sem barra de abas, em vez de uma aba
+export const WINDOW_FEATURES = "popup=yes,width=1200,height=800";
+
+// o mesmo nome faz o navegador trazer à frente a janela da sessão em vez de abrir outra. ela não é
+// isolada da página que a abriu, porque o nome só acha janelas do mesmo grupo
+export function openFullscreen({
+  open = (url, name, features) => window.open(url, name, features),
+  project,
+  session,
+}) {
+  const win = open(
+    `terminal.html${buildLink({ project, session })}`,
+    windowName(project, session),
+    WINDOW_FEATURES,
+  );
   if (!win) {
     return "blocked";
   }

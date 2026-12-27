@@ -5,6 +5,7 @@ import {
   applyHashChange,
   buildLink,
   openFullscreen,
+  WINDOW_FEATURES,
   parseLink,
   reactToAccess,
   refusalReason,
@@ -177,7 +178,7 @@ function fakeOpen(result) {
   return { open, calls };
 }
 
-test("openFullscreen opens the terminal page named after the session, with two arguments", () => {
+test("openFullscreen opens the terminal page named after the session, as a popup window", () => {
   const win = { focused: 0, focus() { this.focused += 1; } };
   const { open, calls } = fakeOpen(win);
 
@@ -185,9 +186,12 @@ test("openFullscreen opens the terminal page named after the session, with two a
 
   assert.equal(result, "opened");
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].length, 2);
+  assert.equal(calls[0].length, 3);
   assert.equal(calls[0][0], "terminal.html#project=api&session=dev");
   assert.equal(calls[0][1], windowName("api", "dev"));
+  assert.equal(calls[0][2], WINDOW_FEATURES);
+  assert.match(WINDOW_FEATURES, /\bpopup=yes\b/);
+  assert.doesNotMatch(WINDOW_FEATURES, /noopener|noreferrer/);
   assert.equal(win.focused, 1);
 });
 

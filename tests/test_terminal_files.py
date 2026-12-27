@@ -85,9 +85,18 @@ def test_the_terminal_page_writes_no_inline_style_or_inline_script():
 def test_the_terminal_page_only_has_the_token_form():
     html = read_web_file("terminal.html").lower()
 
-    for control in ["<textarea", "<select", "<a ", "<iframe"]:
+    for control in ["<textarea", "<select", "<iframe"]:
         assert control not in html, control
-    allowed_ids = {"token-form", "token-input", "access-leave"}
+    # o único link é o de voltar às pastas
+    assert re.findall(r"<a\b[^>]*>", html) == ['<a id="back-link" href="/">']
+    allowed_ids = {
+        "token-form",
+        "token-input",
+        "access-leave",
+        "history-open",
+        "history-refresh",
+        "history-close",
+    }
     for tag in re.finditer(r"<(button|input|form)\b[^>]*>", html):
         found = re.search(r'\bid="([^"]+)"', tag.group(0))
         is_the_submit_button = tag.group(1) == "button" and 'type="submit"' in tag.group(0)
@@ -118,14 +127,19 @@ def test_the_terminal_page_has_the_keyboard_state_in_the_bar_and_a_hint_for_the_
 def test_the_terminal_page_still_has_no_box_or_button_to_write_commands():
     html = read_web_file("terminal.html").lower()
 
-    for control in ["<textarea", "<select", "<a ", "<iframe"]:
+    for control in ["<textarea", "<select", "<iframe"]:
         assert control not in html, control
-    # o botão de entrar e o de sair, e só eles
+    # entrar, sair e os três do histórico (ver, atualizar, voltar ao terminal), e só eles
     buttons = re.findall(r"<button\b[^>]*>[^<]*</button>", html)
-    assert len(buttons) == 2
-    assert buttons[0] == '<button id="access-leave" type="button">sair</button>'
-    assert re.fullmatch(r'<button type="submit">[^<]*</button>', buttons[1])
-    assert len(re.findall(r"<button\b", html)) == 2
+    assert len(buttons) == 5
+    assert re.fullmatch(r'<button type="submit">[^<]*</button>', buttons.pop(2))
+    assert buttons == [
+        '<button id="history-open" type="button">ver o que já foi escrito</button>',
+        '<button id="access-leave" type="button">sair</button>',
+        '<button id="history-refresh" type="button">atualizar</button>',
+        '<button id="history-close" type="button">voltar ao terminal</button>',
+    ]
+    assert len(re.findall(r"<button\b", html)) == 5
     assert len(re.findall(r"<input\b", html)) == 1
     assert len(re.findall(r"<form\b", html)) == 1
     assert "contenteditable" not in html

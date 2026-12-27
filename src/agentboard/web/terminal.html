@@ -11,14 +11,16 @@
   <body data-mode="full" data-state="connecting">
     <p id="connection-banner" role="alert" hidden>Sem conexão com o servidor. Tentando reconectar…</p>
     <header id="terminal-bar">
+      <a id="back-link" href="/">← Voltar às pastas</a>
       <span id="terminal-name"></span>
       <span class="readonly-tag">Somente leitura</span>
       <span id="terminal-state" role="status">Conectando…</span>
-      <span id="keyboard-state" role="status" tabindex="-1"></span>
+      <button id="history-open" type="button">Ver o que já foi escrito</button>
       <span id="access" hidden>
         <span id="access-until"></span>
         <button id="access-leave" type="button">Sair</button>
       </span>
+      <span id="keyboard-state" role="status" tabindex="-1"></span>
     </header>
     <p id="embed-hint" hidden>O controle está ligado: clique no terminal para abrir em tela cheia e digitar.</p>
     <p id="terminal-message" role="status" hidden></p>
@@ -29,6 +31,14 @@
       <p class="token-help">Copie o link que o servidor mostra no terminal onde ele foi iniciado, ou só o token. O acesso vale 8 horas neste navegador.</p>
       <p id="token-error" role="alert" hidden>O token não confere. Copie de novo do terminal onde o servidor foi iniciado.</p>
     </form>
+    <section id="history-panel" aria-label="Histórico da sessão" hidden>
+      <div id="history-bar">
+        <strong>O que já foi escrito</strong>
+        <button id="history-refresh" type="button">Atualizar</button>
+        <button id="history-close" type="button">Voltar ao terminal</button>
+      </div>
+      <pre id="history-text" tabindex="0"></pre>
+    </section>
     <div id="terminal" role="region" aria-label="Terminal, somente leitura"></div>
     <script type="module" src="terminal.js"></script>
   </body>

@@ -31,6 +31,8 @@ SCRIPTS = [
     "terminal.js",
     "terminal-socket.js",
     "terminal-keyboard.js",
+    "terminal-history.js",
+    "terminal-fit.js",
     "xterm.mjs",
 ]
 
@@ -298,9 +300,14 @@ def test_the_scripts_only_fetch_the_known_get_calls():
     assert sorted(name for name, _ in calls) == [
         "access.js",
         "main.js",
+        "terminal-history.js",
         "terminals.js",
         "terminals.js",
     ]
+    # o histórico é um GET só com o cookie: sem método, corpo nem cabeçalho
+    history = scripts["terminal-history.js"]
+    assert "/terminals/history?project=${encodeURIComponent(project)}" in history
+    assert '{ cache: "no-store" }' in history
     assert 'fetch("/state", { cache: "no-store", signal })' in scripts["main.js"]
     terminals = scripts["terminals.js"]
     assert 'fetch("/terminals/status", { cache: "no-store", signal })' in terminals
@@ -839,7 +846,8 @@ def test_the_fullscreen_call_has_no_noopener():
     assert callers == ["terminal-link.js"]
     link = scripts["terminal-link.js"]
     assert link.count("window.open(") == 1
-    assert re.search(r"window\.open\(\s*\w+\s*,\s*\w+\s*\)", link)
+    assert re.search(r"window\.open\(\s*\w+\s*,\s*\w+\s*,\s*\w+\s*\)", link)
+    assert 'WINDOW_FEATURES = "popup=yes,' in link
     for name, text in scripts.items():
         assert "noopener" not in text, name
 

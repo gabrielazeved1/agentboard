@@ -718,7 +718,7 @@ function withOpenWindow(result) {
   return opened;
 }
 
-test("the fullscreen button opens the tab of the chosen session with no token in the address", async () => {
+test("the fullscreen button opens the window of the chosen session with no token in the address", async () => {
   const { fake } = await openWithSessions(SESSIONS);
   fake.elements.buttons.children[1].firstElementChild.dispatch("click");
   const win = { focused: 0, focus() { this.focused += 1; } };
@@ -727,7 +727,11 @@ test("the fullscreen button opens the tab of the chosen session with no token in
   fake.elements.fullscreen.dispatch("click");
 
   assert.deepEqual(opened, [
-    ["terminal.html#project=api&session=api-testes", "agentboard:api/api-testes"],
+    [
+      "terminal.html#project=api&session=api-testes",
+      "agentboard:api/api-testes",
+      "popup=yes,width=1200,height=800",
+    ],
   ]);
   assert.equal(win.focused, 1);
   assert.equal(fake.elements.message.hidden, true);

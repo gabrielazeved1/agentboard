@@ -14,6 +14,8 @@ import {
   KEYBOARD_NOTICES,
   renderKeyboard,
 } from "./terminal-keyboard.js";
+import { fontSizeToFit } from "./terminal-fit.js";
+import { bindHistory } from "./terminal-history.js";
 import { openTerminalSocket, socketUrl } from "./terminal-socket.js";
 import { MESSAGES } from "./terminals.js";
 
@@ -44,6 +46,8 @@ const tokenError = document.getElementById("token-error");
 const accessBar = document.getElementById("access");
 const accessUntil = document.getElementById("access-until");
 const accessLeave = document.getElementById("access-leave");
+// o respiro de 0,5rem de cada lado da área do terminal (terminal.css)
+const FIT_PADDING = 16;
 
 // o acesso é um cookie do servidor, que esta página nem lê: ela não guarda token nenhum
 const access = createAccess({});
@@ -51,6 +55,33 @@ let current = { project: null, session: null, state: "connecting", wasLive: fals
 let socket = null;
 let terminal = null;
 let unbindKeyboard = null;
+
+const history = bindHistory({
+  elements: {
+    openButton: document.getElementById("history-open"),
+    refreshButton: document.getElementById("history-refresh"),
+    closeButton: document.getElementById("history-close"),
+    panel: document.getElementById("history-panel"),
+    text: document.getElementById("history-text"),
+    terminal: container,
+  },
+  current: () => ({ project: current.project, session: current.session }),
+});
+
+// na aba de tela cheia a letra se ajusta para as colunas e as linhas da sessão caberem na janela
+function fitFont() {
+  const width = container.clientWidth - FIT_PADDING;
+  const height = container.clientHeight - FIT_PADDING;
+  if (terminal === null || document.body.dataset.mode !== "full" || width <= 0 || height <= 0) {
+    return;
+  }
+  terminal.options.fontSize = fontSizeToFit({
+    columns: terminal.cols,
+    rows: terminal.rows,
+    width,
+    height,
+  });
+}
 
 // diz onde o teclado vai: tudo vem do estado calculado pelo modelo, e do projeto e da sessão de agora
 function showKeyboardState() {
@@ -167,6 +198,7 @@ function createTerminal(columns, rows) {
   });
   terminal.open(container);
   terminal.textarea.tabIndex = -1;
+  fitFont();
 }
 
 // `text` diz por que o token é pedido, ou null quando ainda não houve tentativa
@@ -214,6 +246,7 @@ function connect() {
     onResize: (columns, rows) => {
       terminal.reset();
       terminal.resize(columns, rows);
+      fitFont();
     },
     onEnded: () => setState("ended"),
     onState: setState,
@@ -230,6 +263,7 @@ function stopCurrent() {
 
 async function start(project, session) {
   stopCurrent();
+  history.close();
   const asked = { project, session, state: "connecting", wasLive: false };
   current = asked;
   document.title = windowTitle(project, session);
@@ -306,6 +340,12 @@ function forgetOpener() {
     window.opener = null;
   }
 }
+
+window.addEventListener("resize", fitFont);
+
+// a tela cheia abre como janela, e fechá-la é voltar. se o navegador não deixar fechar (a página foi
+// aberta direto pelo endereço), o próprio link segue para a tela de pastas
+document.getElementById("back-link").addEventListener("click", () => window.close());
 
 // trocar só o fragmento não recarrega a página: é assim que o quadro troca de sessão no iframe
 window.addEventListener("hashchange", async () => {

@@ -1,4 +1,4 @@
-# Cidadolândia Constitution
+# Agentboard Constitution
 
 ## Core Principles
 
@@ -45,4 +45,4 @@ Esta constituição prevalece sobre as outras práticas do projeto. Só muda com
 mantenedor. A versão segue SemVer: MAJOR remove ou redefine princípio, MINOR adiciona
 princípio, PATCH ajusta texto.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-25 | **Last Amended**: 2026-12-26
+**Version**: 2.0.1 | **Ratified**: 2026-12-25 | **Last Amended**: 2026-12-27

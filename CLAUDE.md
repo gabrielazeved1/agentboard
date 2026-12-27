@@ -1,4 +1,4 @@
-# Cidadolândia
+# Agentboard
 
 Tela que mostra o estado dos agentes de cada projeto, uma pasta por projeto, com visual limpo e profissional.
 Pode mostrar os painéis do tmux dos projetos e, com o controle ligado, enviar texto e teclas a eles.
@@ -10,12 +10,12 @@ O estado aparece no terminal e numa página no navegador (HTML, CSS e JavaScript
 biblioteca), servida pelo próprio servidor. A página mostra uma pasta por projeto. Os painéis do tmux são
 lidos e controlados pelo servidor, que chama o tmux sem shell.
 Ver os terminais usa o tmux 3.2 ou mais novo, a biblioteca `websockets` (o Uvicorn precisa dela para
-WebSocket) e o xterm.js, copiado para `src/cidadolandia/web` sem CDN (licença em `THIRD_PARTY.md`).
+WebSocket) e o xterm.js, copiado para `src/agentboard/web` sem CDN (licença em `THIRD_PARTY.md`).
 
 ## Comandos
 
 - Instalar: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`
-- Rodar: `.venv/bin/python -m cidadolandia --config cidadolandia.toml` (copie `cidadolandia.example.toml`)
+- Rodar: `.venv/bin/python -m agentboard --config agentboard.toml` (copie `agentboard.example.toml`)
 - Rodar com os terminais: acrescente `--view-terminals`. O servidor gera um token a cada início e mostra na tela
   do terminal o link `http://127.0.0.1:<porta>/#token=…`
 - Rodar com o controle (digitar na aba do terminal): acrescente `--control-terminals` a `--view-terminals`. Sozinha, ela não faz nada
@@ -43,6 +43,6 @@ WebSocket) e o xterm.js, copiado para `src/cidadolandia/web` sem CDN (licença e
 - Não gravar código, comandos nem segredos vindos dos eventos.
 - Falha na tela nunca pode atrapalhar o Claude Code.
 - A constituição em `.specify/memory/constitution.md` prevalece sobre estas regras.
-- Toda imagem de `src/cidadolandia/web/img` (hoje a tela não usa nenhuma) precisa de um registro em `images-licenses.toml` (origem, autor
+- Toda imagem de `src/agentboard/web/img` (hoje a tela não usa nenhuma) precisa de um registro em `images-licenses.toml` (origem, autor
   e licença `MIT` ou `CC0-1.0`).
 - Código em inglês, textos da tela em português.

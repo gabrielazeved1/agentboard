@@ -4,7 +4,7 @@ import signal
 import time
 
 import pytest
-from conftest import post_event
+from conftest import LOCAL_ORIGINS, post_event
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
@@ -20,6 +20,7 @@ from terminal_ws import (  # noqa: F401  (time_limit é uma fixture automática)
 )
 
 from cidadolandia.terminal_api import add_terminal_routes
+from cidadolandia.terminals import TerminalAccess
 from cidadolandia.tmux import Tmux
 
 CONTROL_ON = {"type": "control", "enabled": True}
@@ -505,3 +506,119 @@ def test_pasted_text_arrives_equal_and_asks_tmux_for_nothing_else(
     assert typed_text(fake_tmux_scenario) == text
     verbs = {a for call in fake_tmux_scenario.calls() for a in call["argv"][:2]}
     assert verbs <= VERBS_THE_SERVER_MAY_USE | {"send-keys"}
+
+
+# --- história 7: sem sessão e sem conexão, nada é digitado às cegas ---
+
+
+def test_a_session_that_ends_sends_ended_closes_with_1000_and_later_keys_go_nowhere(
+    make_watching_control_client, fake_tmux_scenario
+):
+    client = make_watching_control_client(CHECK_SECONDS)
+
+    with connect(client) as websocket:
+        send_open(websocket, mode="control")
+        read_ready_and_the_screen(websocket)
+        started = time.monotonic()
+        fake_tmux_scenario.remove_session("api-dev")
+        frames = Frames(websocket).until(lambda f: False)
+        elapsed = time.monotonic() - started
+
+    assert frames.texts[-1] == {"type": "ended"}
+    assert frames.closed_with == 1000
+    assert elapsed < 2
+    assert fake_tmux_scenario.typed() == []
+
+
+@pytest.mark.parametrize(
+    ("open_changes", "last_frame"), [({"mode": "control"}, "left"), ({}, "ended")]
+)
+def test_a_session_that_leaves_the_project_folder_is_left_only_for_a_connection_with_a_mode(
+    make_watching_control_client, fake_tmux_scenario, tmp_path, open_changes, last_frame
+):
+    client = make_watching_control_client(CHECK_SECONDS)
+    outside = tmp_path / "fora"
+    outside.mkdir()
+
+    with connect(client) as websocket:
+        send_open(websocket, **open_changes)
+        read_ready_and_the_screen(websocket)
+        fake_tmux_scenario.update_session("api-dev", path=str(outside))
+        frames = Frames(websocket).until(lambda f: False)
+
+    assert frames.texts[-1] == {"type": last_frame}
+    assert frames.closed_with == 1000
+
+
+def test_a_failed_batch_is_told_once_without_text_and_never_sent_again(
+    control_client, fake_tmux_scenario
+):
+    fake_tmux_scenario.update(send_failure={"stderr": "falhou", "code": 1})
+
+    with connect(control_client) as websocket:
+        send_open(websocket, mode="control")
+        frames = read_ready_and_the_screen(websocket)
+        send_input(websocket, "perdido")
+        frames.until(lambda f: {"type": "input_failed"} in f.texts)
+        fake_tmux_scenario.update(send_failure=None)
+        send_input(websocket, "depois")
+        wait_until(lambda: fake_tmux_scenario.typed() == ["depois"])
+        assert frames.closed_with is None
+
+    assert fake_tmux_scenario.typed() == ["depois"]
+    assert frames.texts.count({"type": "input_failed"}) == 1
+
+
+def test_keys_still_waiting_when_the_connection_closes_are_never_delivered(
+    control_client, fake_tmux_scenario
+):
+    fake_tmux_scenario.update(send_delay=1)
+
+    with connect(control_client) as websocket:
+        send_open(websocket, mode="control")
+        read_ready_and_the_screen(websocket)
+        for data in ["um", "dois", "tres"]:
+            send_input(websocket, data)
+    time.sleep(2)
+
+    assert fake_tmux_scenario.typed() == []
+
+
+def test_a_new_connection_gets_nothing_of_what_the_old_one_typed(
+    control_client, fake_tmux_scenario
+):
+    fake_tmux_scenario.update(send_delay=1)
+    with connect(control_client) as websocket:
+        send_open(websocket, mode="control")
+        read_ready_and_the_screen(websocket)
+        send_input(websocket, "da-antiga")
+    fake_tmux_scenario.update(send_delay=0)
+
+    with connect(control_client) as websocket:
+        send_open(websocket, mode="control")
+        read_ready_and_the_screen(websocket)
+        send_input(websocket, "da-nova")
+        wait_until(lambda: fake_tmux_scenario.typed())
+        time.sleep(0.3)
+
+    assert fake_tmux_scenario.typed() == ["da-nova"]
+
+
+def test_a_restarted_server_with_another_token_refuses_the_old_one_and_takes_no_keys(
+    config, fake_tmux, fake_tmux_scenario
+):
+    restarted = TerminalAccess(
+        enabled=True, token="outro-token-" + "y" * 31, allowed_origins=LOCAL_ORIGINS, control=True
+    )
+    app = FastAPI()
+    add_terminal_routes(app, config, restarted, Tmux(str(fake_tmux)))
+    client = TestClient(app, base_url="http://127.0.0.1")
+
+    with connect(client) as websocket:
+        send_open(websocket, mode="control")
+        send_input(websocket, "sem-token-novo")
+        frames = Frames(websocket).until(lambda f: False)
+    time.sleep(0.3)
+
+    assert frames.closed_with == 4401
+    assert fake_tmux_scenario.typed() == []

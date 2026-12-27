@@ -202,6 +202,12 @@ class SessionWatch:
             return None
         return session.columns, session.rows + await self.tmux.status_lines(self.name)
 
+    # a sessão sumiu do projeto: "left" se ela ainda existe no tmux (só mudou de pasta), senão
+    # "ended". uma leitura que falha parece uma lista vazia, e vale "ended"
+    async def end_reason(self):
+        listing = await self.tmux.list_sessions()
+        return "left" if any(s.name == self.name for s in listing.sessions) else "ended"
+
     # None quando a sessão acabou, ou o tamanho novo. uma consulta que falha ou demora parece uma
     # lista vazia, então só dá a sessão por encerrada depois de duas leituras seguidas sem ela
     async def wait_for_a_change(self, size):
@@ -231,7 +237,9 @@ async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False
                         json.dumps({"type": "control", "enabled": control_on})
                     )
                 message_kind = "resize"
-                size = await keep_streaming(websocket, viewer, watch, size, delivery, delivery_task)
+                size = await keep_streaming(
+                    websocket, viewer, watch, size, delivery, delivery_task, mode is not None
+                )
     except OSError:
         await close_quietly(websocket, CLOSE_TMUX_FAILED)
     finally:
@@ -244,7 +252,11 @@ async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False
 # conferência (a sessão sumiu ou mudou de tamanho). devolve o tamanho novo se o cliente precisa
 # recomeçar, ou None quando a conexão acabou
 # a tarefa da entrega é de quem chamou e continua depois daqui: só é vigiada, e um erro dela sobe
-async def keep_streaming(websocket, viewer, watch, size, delivery=None, delivery_task=None):
+# só quem abriu com `mode` (`announce`) fica sabendo que a sessão saiu do projeto: os outros ouvem
+# `ended`, como na 005
+async def keep_streaming(
+    websocket, viewer, watch, size, delivery=None, delivery_task=None, announce=False
+):
     screen = asyncio.create_task(send_the_screen(websocket, viewer))
     browser = read_keys(websocket, delivery) if delivery else browser_spoke(websocket)
     leaving = asyncio.create_task(browser)
@@ -264,7 +276,7 @@ async def keep_streaming(websocket, viewer, watch, size, delivery=None, delivery
         new_size = change.result()
         if new_size is not None:
             return new_size
-        await end_the_session(websocket)
+        await end_the_session(websocket, await watch.end_reason() if announce else "ended")
     elif screen in done and screen.exception() is None:
         await end_the_session(websocket)
     elif leaving in done and leaving.result():
@@ -283,8 +295,8 @@ def tell_input_failed_to(websocket):
     return tell
 
 
-async def end_the_session(websocket):
-    await websocket.send_text(json.dumps({"type": "ended"}))
+async def end_the_session(websocket, reason="ended"):
+    await websocket.send_text(json.dumps({"type": reason}))
     await close_quietly(websocket, CLOSE_NORMAL)
 
 

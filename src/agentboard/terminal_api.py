@@ -2,7 +2,7 @@ import asyncio
 import json
 
 from fastapi import Request, WebSocket
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.websockets import WebSocketDisconnect
 
 from agentboard.keyboard import KeyDelivery, PendingFull, parse_input_message
@@ -266,6 +266,26 @@ def add_terminal_routes(
             ],
         }
         return JSONResponse(body, headers=NO_STORE)
+
+    # o que já apareceu no painel, para ler com calma. só de sessão que o tmux acabou de listar
+    @app.get("/terminals/history")
+    async def read_terminal_history(request: Request):
+        refusal = view_refusal(request, access)
+        if refusal is not None:
+            return refusal
+        if signed_in(request) is None:
+            return refuse(401, "sem acesso")
+        project = request.query_params.get("project")
+        if not any(candidate.name == project for candidate in config.projects):
+            return refuse(404, "projeto não encontrado")
+        listing = await tmux.list_sessions()
+        sessions = sessions_of_project(config.projects, project, listing.sessions)
+        if not any(s.name == request.query_params.get("session") for s in sessions):
+            return refuse(404, "sessão não encontrada")
+        text = await tmux.read_history(request.query_params["session"])
+        if text is None:
+            return refuse(502, "o tmux não respondeu")
+        return PlainTextResponse(text, headers=NO_STORE)
 
     # a recusa antes do accept vira 403 no aperto de mão, e nada do pedido volta na resposta
     @app.websocket("/terminals/ws")

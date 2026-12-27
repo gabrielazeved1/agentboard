@@ -83,7 +83,7 @@ def show_status_option(scenario, arguments):
 
 ATTACH_ARGUMENTS = ["-u", "-T", "256,RGB", "attach-session", "-r", "-f", "ignore-size", "-t"]
 POLL_SECONDS = 0.05
-READ_COMMANDS = (["list-sessions"], ["show-options"], ["send-keys"])
+READ_COMMANDS = (["list-sessions"], ["show-options"], ["send-keys"], ["capture-pane"])
 
 
 def session_exists(name):
@@ -115,6 +115,29 @@ def send_keys(scenario, arguments):
         return fail(failure["stderr"], failure["code"])
     entry = {"event": "keys", "pid": os.getpid(), "hex": arguments[4].encode().hex()}
     write_log({**entry, "session": arguments[1][1:-1]})
+    return 0
+
+
+# só a forma que o servidor usa: ["-p", "-J", "-S", "-3000", "-t", "=nome:"]. o texto vem do cenário
+def capture_pane(scenario, arguments):
+    well_formed = (
+        len(arguments) == 6
+        and arguments[:3] == ["-p", "-J", "-S"]
+        and arguments[3].startswith("-")
+        and arguments[3][1:].isdigit()
+        and arguments[4] == "-t"
+        and arguments[5].startswith("=")
+        and arguments[5].endswith(":")
+    )
+    if not well_formed:
+        return fail(UNEXPECTED, 2)
+    name = arguments[5][1:-1]
+    if not session_exists(name):
+        return fail("can't find pane: " + name, 1)
+    failure = scenario.get("history_failure")
+    if failure:
+        return fail(failure["stderr"], failure["code"])
+    print(scenario.get("history", {}).get(name, ""))
     return 0
 
 
@@ -204,6 +227,8 @@ def main(argv):
         return show_status_option(scenario, argv[1:])
     if argv[:1] == ["send-keys"]:
         return send_keys(scenario, argv[1:])
+    if argv[:1] == ["capture-pane"]:
+        return capture_pane(scenario, argv[1:])
     return fail(UNEXPECTED, 2)
 
 

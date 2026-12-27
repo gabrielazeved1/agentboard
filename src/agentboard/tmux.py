@@ -16,6 +16,8 @@ VERSION_CACHE_SECONDS = 30
 COMMAND_TIMEOUT_SECONDS = 2
 MAX_DIMENSION = 500
 MAX_STATUS_LINES = 5
+HISTORY_LINES = 3000
+MAX_HISTORY_CHARS = 400_000
 KEPT_VARIABLES = ("PATH", "HOME", "LANG", "LC_ALL", "TMUX_TMPDIR")
 NO_SERVER_MESSAGES = ("no server running", "error connecting")
 VERSION_PATTERN = re.compile(r"^tmux\s+(?:next-)?(\d+)\.(\d+)")
@@ -155,6 +157,21 @@ class Tmux:
             logger.error("tmux show-options failed with %s", type(error).__name__)
             return 1
         return parse_status_lines(output) if code == 0 else 1
+
+    # só lê o que o painel já mostrou (linhas que quebraram juntas voltam inteiras, sem cor). nada é
+    # guardado: o texto vai direto a quem pediu. None quando o tmux não responde
+    async def read_history(self, name):
+        try:
+            code, output, _ = await self.run(
+                "-u", "capture-pane", "-p", "-J", "-S", f"-{HISTORY_LINES}", "-t", f"={name}:"
+            )
+        except (TimeoutError, OSError) as error:
+            logger.error("tmux capture-pane failed with %s", type(error).__name__)
+            return None
+        if code != 0:
+            logger.error("tmux capture-pane failed with exit code %s", code)
+            return None
+        return output.rstrip()[-MAX_HISTORY_CHARS:]
 
     async def read_version_state(self):
         try:

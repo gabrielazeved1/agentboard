@@ -5,6 +5,7 @@ from fastapi import Request, WebSocket
 from fastapi.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
+from cidadolandia.keyboard import KeyDelivery, PendingFull, parse_input_message
 from cidadolandia.terminals import sessions_of_project
 from cidadolandia.viewer import open_viewer
 
@@ -84,6 +85,23 @@ async def browser_spoke(websocket):
     return message["type"] != "websocket.disconnect"
 
 
+# na conexão com controle o navegador só diz `input`. o que não for uma mensagem `input` certa, ou
+# uma fila cheia, encerra a conexão como qualquer outra fala indevida. devolve se o navegador falou
+# errado em vez de sair
+async def read_keys(websocket, delivery):
+    while True:
+        message = await websocket.receive()
+        if message["type"] == "websocket.disconnect":
+            return False
+        data = parse_input_message(message.get("text"))
+        if data is None:
+            return True
+        try:
+            delivery.put(data)
+        except PendingFull:
+            return True
+
+
 # o cliente do tmux só sai da tela alternativa quando está saindo. nessa hora ele limpa a tela e
 # escreve "[exited]", o que apagaria o último conteúdo: dali em diante nada mais é repassado
 LEAVE_ALTERNATE_SCREEN = b"\x1b[?1049l"
@@ -151,7 +169,12 @@ def add_terminal_routes(
         lines = await tmux.status_lines(chosen.name)
         watch = SessionWatch(tmux, config, fields["project"], chosen.name, check_seconds)
         size = (chosen.columns, chosen.rows + lines)
-        await serve_viewer(websocket, tmux, watch, size, fields["mode"], access.control)
+        delivery = None
+        if access.control and fields["mode"] == "control":
+            delivery = KeyDelivery(
+                tmux, chosen.name, watch.still_listed, tell_input_failed_to(websocket)
+            )
+        await serve_viewer(websocket, tmux, watch, size, fields["mode"], access.control, delivery)
 
 
 # relê a sessão aberta de tempos em tempos. uma consulta por vez: a próxima só começa depois de
@@ -164,10 +187,17 @@ class SessionWatch:
         self.name = name
         self.seconds = seconds
 
-    async def read_size(self):
+    async def read_session(self):
         listing = await self.tmux.list_sessions()
         sessions = sessions_of_project(self.config.projects, self.project, listing.sessions)
-        session = next((s for s in sessions if s.name == self.name), None)
+        return next((s for s in sessions if s.name == self.name), None)
+
+    # uma leitura da lista, sem a barra de status: é o que a entrega de teclas confere
+    async def still_listed(self):
+        return await self.read_session() is not None
+
+    async def read_size(self):
+        session = await self.read_session()
         if session is None:
             return None
         return session.columns, session.rows + await self.tmux.status_lines(self.name)
@@ -184,8 +214,11 @@ class SessionWatch:
 
 # `mode` é None para quem abriu sem ele. só quem o mandou ouve o quadro `control`, uma vez, logo
 # depois do primeiro `ready`
-async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False):
+async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False, delivery=None):
     message_kind = "ready"
+    # a entrega vale pela conexão toda: não recomeça quando a janela muda de tamanho. ao fechar, o
+    # que sobrou na fila não sai
+    delivery_task = asyncio.create_task(delivery.run()) if delivery else None
     try:
         while size is not None:
             async with open_viewer(tmux.executable, watch.name, *size) as viewer:
@@ -198,25 +231,34 @@ async def serve_viewer(websocket, tmux, watch, size, mode=None, control_on=False
                         json.dumps({"type": "control", "enabled": control_on})
                     )
                 message_kind = "resize"
-                size = await keep_streaming(websocket, viewer, watch, size)
+                size = await keep_streaming(websocket, viewer, watch, size, delivery, delivery_task)
     except OSError:
         await close_quietly(websocket, CLOSE_TMUX_FAILED)
+    finally:
+        if delivery_task:
+            delivery_task.cancel()
+            await asyncio.gather(delivery_task, return_exceptions=True)
 
 
 # quem acabar primeiro encerra os outros: o cliente do tmux (a sessão acabou), o navegador, ou a
 # conferência (a sessão sumiu ou mudou de tamanho). devolve o tamanho novo se o cliente precisa
 # recomeçar, ou None quando a conexão acabou
-async def keep_streaming(websocket, viewer, watch, size):
+# a tarefa da entrega é de quem chamou e continua depois daqui: só é vigiada, e um erro dela sobe
+async def keep_streaming(websocket, viewer, watch, size, delivery=None, delivery_task=None):
     screen = asyncio.create_task(send_the_screen(websocket, viewer))
-    leaving = asyncio.create_task(browser_spoke(websocket))
+    browser = read_keys(websocket, delivery) if delivery else browser_spoke(websocket)
+    leaving = asyncio.create_task(browser)
     change = asyncio.create_task(watch.wait_for_a_change(size))
     tasks = (screen, leaving, change)
+    watched = {*tasks, *([delivery_task] if delivery_task else [])}
     try:
-        done, _ = await asyncio.wait(set(tasks), return_when=asyncio.FIRST_COMPLETED)
+        done, _ = await asyncio.wait(watched, return_when=asyncio.FIRST_COMPLETED)
     finally:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+    if delivery_task in done:
+        delivery_task.result()
     if change in done:
         # um erro na conferência é um defeito e sobe, em vez de deixar a conexão aberta e parada
         new_size = change.result()
@@ -228,6 +270,17 @@ async def keep_streaming(websocket, viewer, watch, size):
     elif leaving in done and leaving.result():
         await close_quietly(websocket, CLOSE_POLICY)
     return None
+
+
+# a página só fica sabendo que um lote se perdeu: nunca o texto, nem o motivo
+def tell_input_failed_to(websocket):
+    async def tell():
+        try:
+            await websocket.send_text(json.dumps({"type": "input_failed"}))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+
+    return tell
 
 
 async def end_the_session(websocket):

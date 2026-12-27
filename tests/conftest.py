@@ -110,12 +110,12 @@ class FakeTmuxScenario:
     def calls(self):
         return [entry for entry in self.entries() if "argv" in entry]
 
-    # o que chegou às sessões, na ordem em que o tmux falso recebeu
-    def typed(self):
+    # o que chegou às sessões, na ordem em que o tmux falso recebeu. com `session`, só o dela
+    def typed(self, session=None):
         return [
             bytes.fromhex(entry["hex"]).decode()
             for entry in self.entries()
-            if entry.get("event") == "keys"
+            if entry.get("event") == "keys" and session in (None, entry["session"])
         ]
 
     # um item por cliente que o servidor abriu: o que ele pediu, o tamanho que viu e o que recebeu

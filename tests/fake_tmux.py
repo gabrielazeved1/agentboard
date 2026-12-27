@@ -111,7 +111,8 @@ def send_keys(scenario, arguments):
     failure = scenario.get("send_failure")
     if failure:
         return fail(failure["stderr"], failure["code"])
-    write_log({"event": "keys", "pid": os.getpid(), "hex": arguments[4].encode().hex()})
+    entry = {"event": "keys", "pid": os.getpid(), "hex": arguments[4].encode().hex()}
+    write_log({**entry, "session": arguments[1][1:-1]})
     return 0
 
 
